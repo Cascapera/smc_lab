@@ -42,6 +42,7 @@ MODULOS = [
     "discord_integration.tasks",
     # web (gunicorn)
     "accounts.views",
+    "api.views",
     "trader_portal.health",
     "trader_portal.urls",
     # migrações e serviços de pagamento

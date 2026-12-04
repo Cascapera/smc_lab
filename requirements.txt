@@ -35,6 +35,11 @@ click-repl==0.3.0
 # Análise por IA (OpenAI GPT)
 openai==1.55.3
 
+# API do app de celular
+djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1
+PyJWT==2.15.1
+
 # Rate limiting (login, registro)
 django-ratelimit==4.1.0
 

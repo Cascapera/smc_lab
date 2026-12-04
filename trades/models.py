@@ -108,6 +108,23 @@ class Currency(models.TextChoices):
 
 
 class Trade(models.Model):
+    # Campos que o registro rápido do app pode deixar para depois. O formulário
+    # do site continua exigindo todos (ver `TradeForm`).
+    DETAIL_FIELDS = (
+        "high_time_frame",
+        "trend",
+        "smc_panel",
+        "premium_discount",
+        "region_htf",
+        "entry_type",
+        "setup",
+        "trigger",
+        "target_price",
+        "stop_price",
+        "partial_trade",
+        "technical_gain",
+    )
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -135,57 +152,70 @@ class Trade(models.Model):
         "HTF",
         max_length=3,
         choices=HighTimeFrame.choices,
+        blank=True,
     )
     trend = models.CharField(
         "tendência",
         max_length=10,
         choices=Trend.choices,
+        blank=True,
     )
     smc_panel = models.CharField(
         "Painel SMC",
         max_length=15,
         choices=SMCPanel.choices,
         default=SMCPanel.NEUTRAL,
+        blank=True,
     )
     premium_discount = models.CharField(
         "prêmio/desconto",
         max_length=20,
         choices=PremiumDiscount.choices,
+        blank=True,
     )
     region_htf = models.CharField(
         "região HTF",
         max_length=15,
         choices=RegionHTF.choices,
+        blank=True,
     )
     entry_type = models.CharField(
         "tipo de entrada",
         max_length=12,
         choices=EntryType.choices,
+        blank=True,
     )
     setup = models.CharField(
         "setup",
         max_length=15,
         choices=Setup.choices,
+        blank=True,
     )
     trigger = models.CharField(
         "gatilho",
         max_length=20,
         choices=Trigger.choices,
+        blank=True,
     )
     target_price = models.DecimalField(
         "alvo",
         max_digits=16,
         decimal_places=5,
+        null=True,
+        blank=True,
     )
     stop_price = models.DecimalField(
         "stop",
         max_digits=16,
         decimal_places=5,
+        null=True,
+        blank=True,
     )
     partial_trade = models.CharField(
         "parcial",
         max_length=20,
         choices=PartialTrade.choices,
+        blank=True,
     )
     result_type = models.CharField(
         "resultado",
@@ -207,6 +237,8 @@ class Trade(models.Model):
         "ganho técnico",
         max_digits=16,
         decimal_places=2,
+        null=True,
+        blank=True,
     )
     is_public = models.BooleanField(
         "exibir publicamente?",
@@ -229,6 +261,14 @@ class Trade(models.Model):
         help_text="Envie uma imagem PNG ou JPEG com até 1 MB.",
     )
     notes = models.TextField("observações", blank=True)
+    # `db_default` e não só `default`: o rollback volta o código sem desfazer a
+    # migração, e o código antigo insere trades sem conhecer esta coluna.
+    is_complete = models.BooleanField(
+        "detalhes completos?",
+        default=True,
+        db_default=True,
+        editable=False,
+    )
     created_at = models.DateTimeField("criado em", auto_now_add=True)
     updated_at = models.DateTimeField("atualizado em", auto_now=True)
 
@@ -247,6 +287,17 @@ class Trade(models.Model):
 
     def __str__(self) -> str:
         return f"{self.symbol} ({self.get_direction_display()}) - {self.executed_at:%Y-%m-%d %H:%M}"
+
+    def save(self, *args, **kwargs) -> None:
+        self.is_complete = not self.missing_details()
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            kwargs["update_fields"] = {*update_fields, "is_complete"}
+        super().save(*args, **kwargs)
+
+    def missing_details(self) -> list[str]:
+        """Campos detalhados que ainda faltam preencher."""
+        return [campo for campo in self.DETAIL_FIELDS if getattr(self, campo) in (None, "")]
 
 
 class AIRunStatus(models.TextChoices):

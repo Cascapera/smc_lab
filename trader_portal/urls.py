@@ -39,6 +39,7 @@ urlpatterns = [
     path("pagamentos/", include("payments.urls", namespace="payments")),
     path("discord/", include("discord_integration.urls", namespace="discord")),
     path("trades/", include("trades.urls")),
+    path("api/v1/", include("api.urls")),
     path("macro/", include("macro.urls", namespace="macro")),
     path(
         "recursos/",
