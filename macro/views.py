@@ -6,7 +6,23 @@ from django.views.generic import TemplateView
 
 from accounts.mixins import PlanRequiredMixin, plan_required_api
 from accounts.models import Plan
-from macro.models import MacroScore, MacroVariation
+from macro.models import MacroAsset, MacroScore, MacroVariation
+
+# Únicos ativos que o assinante pode ver, com os nomes pelos quais o painel os
+# encontra. Os demais formam a pontuação e são segredo do negócio: não podem sair
+# nem no JSON, que qualquer um lê no navegador.
+ATIVOS_VISIVEIS = {
+    "EWZ": ("ewz", "msci brazil"),
+    "DXY": ("dxy", "dollar index", "índice dólar", "indice dolar"),
+}
+
+
+def rotulo_visivel(nome: str) -> str | None:
+    """`EWZ` ou `DXY`; None para os ativos que não podem aparecer."""
+    for rotulo, trechos in ATIVOS_VISIVEIS.items():
+        if any(trecho in nome.lower() for trecho in trechos):
+            return rotulo
+    return None
 
 
 def _parse_limit(request, default=50, max_limit=500):
@@ -105,7 +121,12 @@ def latest_variations(request):
         since = _parse_since(request)
     except SinceInvalido as exc:
         return JsonResponse({"detail": f"Parâmetro 'since' inválido: {exc}"}, status=400)
-    qs = MacroVariation.objects.select_related("asset").order_by("-measurement_time")
+    visiveis = [a.pk for a in MacroAsset.objects.all() if rotulo_visivel(a.name)]
+    qs = (
+        MacroVariation.objects.filter(asset__in=visiveis)
+        .select_related("asset")
+        .order_by("-measurement_time")
+    )
     if since:
         qs = qs.filter(measurement_time__gte=since)
     qs = qs[:limit]
