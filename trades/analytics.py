@@ -232,6 +232,11 @@ def _aggregate_by(
             total_profit=Coalesce(Sum("profit_amount"), Decimal("0")),
             avg_profit=Coalesce(Avg("profit_amount"), Decimal("0")),
             avg_technical=Coalesce(Avg("technical_gain"), Decimal("0")),
+            # Mesma base do `avg_technical`: trades sem ganho técnico (registro
+            # rápido do app) inflariam a razão entre os dois.
+            avg_profit_with_technical=Coalesce(
+                Avg("profit_amount", filter=Q(technical_gain__isnull=False)), Decimal("0")
+            ),
         )
         .order_by("-total")
     )
@@ -246,11 +251,14 @@ def _aggregate_by(
         raw_value = row.get(field)
         label = display_map.get(raw_value, raw_value) if display_map else raw_value
         if not label:
-            label = "N/D"
+            # "N/D" já é uma opção válida de setup, gatilho e região.
+            label = "Não informado"
         avg_profit = row["avg_profit"]
         avg_technical = row["avg_technical"]
         if avg_technical and float(avg_technical) != 0:
-            result_vs_technical = round(float(avg_profit) / float(avg_technical) * 100, 2)
+            result_vs_technical = round(
+                float(row["avg_profit_with_technical"]) / float(avg_technical) * 100, 2
+            )
         else:
             result_vs_technical = None
         data.append(

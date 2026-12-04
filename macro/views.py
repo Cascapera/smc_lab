@@ -63,19 +63,37 @@ def _idade_do_dado(variacao) -> int:
     return 0
 
 
+def score_como_dict(s) -> dict:
+    return {
+        "measurement_time": s.measurement_time,
+        "total_score": s.total_score,
+        "variation_sum": s.variation_sum,
+    }
+
+
+def variacao_como_dict(v) -> dict:
+    return {
+        "asset": v.asset.name,
+        "category": v.asset.category,
+        "source_key": v.asset.source_key,
+        "measurement_time": v.measurement_time,
+        "variation_text": v.variation_text,
+        "variation_decimal": v.variation_decimal,
+        "status": v.status,
+        "block_reason": v.block_reason,
+        "market_phase": v.market_phase,
+        # Minutos entre a coleta e a origem real do numero. Zero quando o
+        # dado e do proprio ciclo; maior quando veio de fallback.
+        "idade_minutos": _idade_do_dado(v),
+    }
+
+
 @require_GET
 @plan_required_api(Plan.BASIC)
 def latest_scores(request):
     limit = _parse_limit(request, default=100)
     qs = MacroScore.objects.order_by("-measurement_time")[:limit]
-    data = [
-        {
-            "measurement_time": s.measurement_time,
-            "total_score": s.total_score,
-            "variation_sum": s.variation_sum,
-        }
-        for s in qs
-    ]
+    data = [score_como_dict(s) for s in qs]
     return JsonResponse({"results": data})
 
 
@@ -91,23 +109,7 @@ def latest_variations(request):
     if since:
         qs = qs.filter(measurement_time__gte=since)
     qs = qs[:limit]
-    data = [
-        {
-            "asset": v.asset.name,
-            "category": v.asset.category,
-            "source_key": v.asset.source_key,
-            "measurement_time": v.measurement_time,
-            "variation_text": v.variation_text,
-            "variation_decimal": v.variation_decimal,
-            "status": v.status,
-            "block_reason": v.block_reason,
-            "market_phase": v.market_phase,
-            # Minutos entre a coleta e a origem real do numero. Zero quando o
-            # dado e do proprio ciclo; maior quando veio de fallback.
-            "idade_minutos": _idade_do_dado(v),
-        }
-        for v in qs
-    ]
+    data = [variacao_como_dict(v) for v in qs]
     return JsonResponse({"results": data})
 
 

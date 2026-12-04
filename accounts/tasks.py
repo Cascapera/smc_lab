@@ -50,6 +50,8 @@ def clear_expired_sessions() -> None:
     login (A7), mas continua sendo lida em toda requisição autenticada.
     """
     call_command("clearsessions")
+    # Mesmo problema com os tokens do app: cada renovação grava uma linha.
+    call_command("flushexpiredtokens")
 
 
 @shared_task

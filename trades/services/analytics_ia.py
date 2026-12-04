@@ -86,6 +86,9 @@ def combinacoes(trades_qs) -> tuple[list[dict], list[dict], list[dict]]:
     nenhuma combinação negativa recebia as três MENOS lucrativas como se fossem
     prejuízo — e o texto dizia para parar de operá-las.
     """
+    # Registro rápido do app sem os detalhes não é uma combinação: todos cairiam
+    # juntos num grupo vazio e poderiam liderar o ranking.
+    trades_qs = trades_qs.filter(is_complete=True)
     agregado = trades_qs.values(*CAMPOS_DA_COMBINACAO).annotate(
         total=Coalesce(Sum("profit_amount"), Decimal("0"))
     )
@@ -126,13 +129,15 @@ def melhora_possivel(total_profit, piores_brutas: list[dict]) -> dict:
     }
 
 
-def resultado_sobre_ganho_tecnico(trades_qs, total_profit) -> float | None:
-    agregado = trades_qs.aggregate(
+def resultado_sobre_ganho_tecnico(trades_qs) -> float | None:
+    """Só trades com ganho técnico: os dois totais precisam da mesma base."""
+    agregado = trades_qs.filter(technical_gain__isnull=False).aggregate(
+        total_profit=Coalesce(Sum("profit_amount"), Decimal("0")),
         total_technical=Coalesce(Sum("technical_gain"), Decimal("0")),
     )
     total_tecnico = agregado["total_technical"]
     if total_tecnico and float(total_tecnico) != 0:
-        return round(float(total_profit) / float(total_tecnico) * 100, 2)
+        return round(float(agregado["total_profit"]) / float(total_tecnico) * 100, 2)
     return None
 
 
@@ -160,7 +165,7 @@ def montar_contexto(user) -> dict:
         "trades_qs": trades_qs,
         "top3_best_combos": melhores,
         "top3_worst_combos": piores,
-        "result_vs_technical_pct": resultado_sobre_ganho_tecnico(trades_qs, total_profit),
+        "result_vs_technical_pct": resultado_sobre_ganho_tecnico(trades_qs),
     }
     contexto.update(melhora_possivel(total_profit, piores_brutas))
     return contexto
