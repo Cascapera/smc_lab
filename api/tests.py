@@ -301,25 +301,30 @@ class MacroApiTest(ApiTestCase):
     def test_exige_plano(self):
         self.assertEqual(self.client.get(reverse("api:macro")).status_code, 403)
 
-    def test_so_o_ciclo_mais_recente(self):
+    def test_so_revela_ewz_e_dxy_do_ciclo_mais_recente(self):
         create_profile(self.user, plan=Plan.BASIC)
         self.assertEqual(self.client.get(reverse("api:macro")).data["variations"], [])
 
         agora = timezone.now()
-        ativo = MacroAsset.objects.create(
-            name="VALE ADR", url="https://example.com", value_base=1, source_key="investing"
-        )
-        for minutos, valor in ((5, 1.0), (0, 2.0)):
-            MacroVariation.objects.create(
-                asset=ativo,
-                measurement_time=agora - timedelta(minutes=minutos),
-                variation_decimal=valor,
-                status="ok",
+        for nome in ("VALE ADR", "US Dollar Index", "iShares MSCI Brazil"):
+            ativo = MacroAsset.objects.create(
+                name=nome, url="https://example.com", value_base=1, source_key="investing"
             )
+            for minutos, valor in ((5, 1.0), (0, 2.0)):
+                MacroVariation.objects.create(
+                    asset=ativo,
+                    measurement_time=agora - timedelta(minutes=minutos),
+                    variation_decimal=valor,
+                    status="ok",
+                )
         MacroScore.objects.create(measurement_time=agora, total_score=3, variation_sum=1.5)
-        dados = self.client.get(reverse("api:macro")).data
-        self.assertEqual([v["variation_decimal"] for v in dados["variations"]], [2.0])
-        self.assertEqual(dados["scores"][0]["total_score"], 3)
+        resposta = self.client.get(reverse("api:macro"))
+        self.assertEqual(
+            [(v["asset"], v["variation_decimal"]) for v in resposta.data["variations"]],
+            [("EWZ", 2.0), ("DXY", 2.0)],
+        )
+        self.assertEqual(resposta.data["scores"][0]["total_score"], 3)
+        self.assertNotContains(resposta, "VALE")
 
 
 class AparelhoTest(ApiTestCase):

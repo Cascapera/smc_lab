@@ -30,7 +30,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from accounts.deletion import AssinaturaNaoCancelada, excluir_conta
 from accounts.forms import UserRegistrationForm
 from macro.models import MacroScore, MacroVariation
-from macro.views import score_como_dict, variacao_como_dict
+from macro.views import ATIVOS_VISIVEIS, rotulo_visivel, score_como_dict
 from trades.analytics import compute_user_dashboard
 from trades.models import ResultType, Trade
 
@@ -280,23 +280,34 @@ class SummaryView(APIView):
 
 
 class MacroView(APIView):
-    """Últimas pontuações e as variações do ciclo de coleta mais recente."""
+    """Últimas pontuações do painel e a variação dos ativos visíveis."""
 
     permission_classes = (IsAuthenticated, PlanoBasico)
 
     def get(self, request):
         pontuacoes = MacroScore.objects.order_by("-measurement_time")[:40]
         ultimo = MacroVariation.objects.order_by("-measurement_time").first()
-        variacoes = (
-            MacroVariation.objects.filter(measurement_time=ultimo.measurement_time)
-            .select_related("asset")
-            .order_by("asset__category", "asset__name")
+        ciclo = (
+            MacroVariation.objects.filter(measurement_time=ultimo.measurement_time).select_related(
+                "asset"
+            )
             if ultimo
             else []
         )
+        variacoes = {}
+        for v in ciclo:
+            variacoes.setdefault(rotulo_visivel(v.asset.name), v)
         return Response(
             {
                 "scores": [score_como_dict(s) for s in pontuacoes],
-                "variations": [variacao_como_dict(v) for v in variacoes],
+                "variations": [
+                    {
+                        "asset": rotulo,
+                        "variation_text": variacoes[rotulo].variation_text,
+                        "variation_decimal": variacoes[rotulo].variation_decimal,
+                    }
+                    for rotulo in ATIVOS_VISIVEIS
+                    if rotulo in variacoes
+                ],
             }
         )

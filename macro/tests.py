@@ -325,7 +325,7 @@ class LatestVariationsViewTest(TestCase):
 
     def setUp(self):
         self.asset = MacroAsset.objects.create(
-            name="Test",
+            name="US Dollar Index",
             url="https://example.com",
             value_base=0.5,
             source_key=SourceChoices.INVESTING,
@@ -353,8 +353,24 @@ class LatestVariationsViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         results = response.json()["results"]
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["asset"], "Test")
+        self.assertEqual(results[0]["asset"], "US Dollar Index")
         self.assertEqual(results[0]["variation_text"], "+0.5%")
+
+    def test_nao_revela_os_outros_ativos(self):
+        """A composição da pontuação é segredo: esconder só na tela não basta."""
+        secreto = MacroAsset.objects.create(
+            name="VALE ADR",
+            url="https://example.com",
+            value_base=0.5,
+            source_key=SourceChoices.INVESTING,
+        )
+        for asset in (self.asset, secreto):
+            MacroVariation.objects.create(
+                asset=asset, measurement_time=timezone.now(), variation_decimal=0.005, status="ok"
+            )
+        response = self.client.get(reverse("macro:latest_variations"))
+        self.assertEqual(len(response.json()["results"]), 1)
+        self.assertNotContains(response, "VALE")
 
     def test_filtra_por_since(self):
         old_time = timezone.now() - timezone.timedelta(days=2)
