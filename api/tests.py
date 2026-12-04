@@ -9,7 +9,7 @@ import requests
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -18,7 +18,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.models import Plan
 from accounts.tests import create_profile, create_user
 from macro.models import MacroAsset, MacroScore, MacroVariation
-from payments.models import Payment, Subscription, SubscriptionStatus
+from payments.models import Payment, Store, Subscription, SubscriptionStatus
 from payments.services.mercadopago import cancel_preapproval
 from trades.analytics import compute_user_dashboard
 from trades.forms import TradeForm
@@ -325,6 +325,118 @@ class MacroApiTest(ApiTestCase):
         )
         self.assertEqual(resposta.data["scores"][0]["total_score"], 3)
         self.assertNotContains(resposta, "VALE")
+
+
+@override_settings(REVENUECAT_SECRET_KEY="sk", REVENUECAT_WEBHOOK_TOKEN="segredo")
+class AssinaturaPelaLojaTest(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.compras = {}
+        consulta = patch("payments.services.stores.fetch_subscriber", side_effect=self.consultar)
+        self.consulta = consulta.start()
+        self.addCleanup(consulta.stop)
+        self.url = reverse("api:subscription")
+        self.codigo = self.client.get(self.url).data["app_user_id"]
+
+    def consultar(self, _codigo):
+        return {
+            "entitlements": {
+                plano: {"expires_date": compra["expires_date"], "product_identifier": plano}
+                for plano, compra in self.compras.items()
+            },
+            "subscriptions": self.compras,
+        }
+
+    def comprar(self, plano, dias=30, store="play_store", **extra):
+        fim = timezone.now() + timedelta(days=dias)
+        self.compras[plano] = {"expires_date": fim.isoformat(), "store": store, **extra}
+        return self.client.post(self.url)
+
+    def plano(self):
+        self.user.profile.refresh_from_db()
+        return self.user.profile.active_plan()
+
+    def avisar(self, token="segredo", **evento):
+        # Cliente à parte: o da API trocaria o cabeçalho pelo login do aluno.
+        return Client().post(
+            reverse("payments:store_webhook"),
+            {"event": {"app_user_id": self.codigo, **evento}},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+
+    def test_compra_libera_e_o_fim_da_assinatura_tira(self):
+        resposta = self.comprar("premium")
+        self.assertEqual(resposta.data["store"], Store.GOOGLE)
+        self.assertTrue(resposta.data["can_purchase"])
+        self.assertEqual(self.plano(), Plan.PREMIUM)
+
+        self.compras.clear()
+        self.assertEqual(self.avisar().status_code, 200)
+        self.assertEqual(self.plano(), Plan.FREE)
+
+    def test_o_codigo_do_aluno_nao_muda(self):
+        self.assertEqual(self.client.get(self.url).data["app_user_id"], self.codigo)
+
+    def test_troca_para_plano_menor_na_loja(self):
+        """Sem isto, o assinante cairia para Free três dias depois da troca."""
+        self.comprar("premium", dias=1)
+        self.compras.clear()
+        self.comprar("basic")
+        self.assertEqual(self.plano(), Plan.BASIC)
+
+    def test_trocar_de_plano_nao_aproveita_a_validade_do_antigo(self):
+        self.comprar("basic", dias=365)
+        self.compras.clear()
+        self.comprar("premium", dias=30)
+        self.assertEqual(self.plano(), Plan.PREMIUM)
+        self.assertLess(self.user.profile.plan_expires_at, timezone.now() + timedelta(days=40))
+
+    def test_nao_mexe_no_plano_maior_que_veio_do_site(self):
+        create_profile(self.user, plan=Plan.PREMIUM_PLUS)
+        self.assertFalse(self.client.get(self.url).data["can_purchase"])
+        self.comprar("basic")
+        self.assertEqual(self.plano(), Plan.PREMIUM_PLUS)
+        self.compras.clear()
+        self.avisar()
+        self.assertEqual(self.plano(), Plan.PREMIUM_PLUS)
+
+    def test_loja_de_teste_e_reembolso_nao_liberam(self):
+        self.comprar("premium", store="test_store")
+        self.assertEqual(self.plano(), Plan.FREE)
+        self.comprar("premium", refunded_at="2026-12-01T00:00:00Z")
+        self.assertEqual(self.plano(), Plan.FREE)
+
+    def test_transferencia_para_outra_conta(self):
+        self.comprar("premium")
+        outra = create_user("outra@example.com")
+        self.autenticar(outra)
+        novo = self.client.get(self.url).data["app_user_id"]
+
+        donos = {novo: self.consultar(novo)}
+        self.consulta.side_effect = lambda codigo: donos.get(codigo, {})
+        resposta = self.avisar(
+            app_user_id=None, transferred_from=[self.codigo], transferred_to=[novo]
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(self.plano(), Plan.FREE)
+        outra.profile.refresh_from_db()
+        self.assertEqual(outra.profile.active_plan(), Plan.PREMIUM)
+
+    def test_aviso_exige_o_token(self):
+        self.assertEqual(self.avisar(token="errado").status_code, 401)
+        with override_settings(REVENUECAT_WEBHOOK_TOKEN=""):
+            self.assertEqual(self.avisar(token="").status_code, 401)
+
+    def test_falha_na_consulta_pede_reenvio_e_mantem_o_plano(self):
+        self.comprar("premium")
+        self.consulta.side_effect = requests.ConnectionError
+        self.assertEqual(self.avisar().status_code, 503)
+        self.assertEqual(self.client.post(self.url).status_code, 503)
+        self.assertEqual(self.plano(), Plan.PREMIUM)
+
+    def test_aviso_de_id_desconhecido(self):
+        self.assertEqual(self.avisar(app_user_id="$RCAnonymousID:abc").status_code, 200)
 
 
 class AparelhoTest(ApiTestCase):
