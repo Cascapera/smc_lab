@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import warnings
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -101,7 +102,10 @@ DJANGO_APPS = [
     "django.contrib.staticfiles",
 ]
 
-THIRD_PARTY_APPS: list[str] = []
+THIRD_PARTY_APPS: list[str] = [
+    "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
+]
 
 LOCAL_APPS: list[str] = [
     "accounts",
@@ -109,6 +113,7 @@ LOCAL_APPS: list[str] = [
     "macro",
     "payments",
     "discord_integration",
+    "api",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -272,6 +277,31 @@ CSRF_COOKIE_SAMESITE = env("DJANGO_CSRF_COOKIE_SAMESITE", default="Lax")
 CSRF_COOKIE_DOMAIN = env("DJANGO_CSRF_COOKIE_DOMAIN", default=None)
 SESSION_COOKIE_DOMAIN = env("DJANGO_SESSION_COOKIE_DOMAIN", default=None)
 SECURE_PROXY_SSL_HEADER = env.tuple("DJANGO_SECURE_PROXY_SSL_HEADER", default=None) or None
+
+# API do app de celular (/api/v1/). Só token, sem sessão: com SessionAuthentication
+# o cookie do site valeria aqui e a API passaria a depender de CSRF.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+}
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
+    # Renovado a cada uso: só precisa entrar de novo quem passar 60 dias sem abrir
+    # o app. O token anterior continua válido porque, se a resposta da renovação se
+    # perder na rede do celular, invalidá-lo deslogaria o aluno.
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=60),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": False,
+    # Trocar a senha encerra todos os aparelhos.
+    "CHECK_REVOKE_TOKEN": True,
+    # `last_login` derruba a sessão aberta no navegador (ver templates/base.html).
+    "UPDATE_LAST_LOGIN": False,
+}
 
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "/"

@@ -106,6 +106,25 @@ def fetch_preapproval(preapproval_id: str) -> dict[str, Any]:
     return resp.json()
 
 
+def cancel_preapproval(preapproval_id: str) -> None:
+    """Cancela a assinatura; levanta exceção se o MP não confirmar."""
+    config = get_config()
+    if not config.access_token:
+        raise RuntimeError("MERCADOPAGO_ACCESS_TOKEN não configurado.")
+
+    resp = requests.put(
+        f"https://api.mercadopago.com/preapproval/{preapproval_id}",
+        # Um "l" só no envio, conforme a documentação do MP.
+        json={"status": "canceled"},
+        headers=_headers(config.access_token),
+        timeout=20,
+    )
+    resp.raise_for_status()
+    situacao = resp.json().get("status")
+    if situacao not in {"cancelled", "canceled"}:
+        raise RuntimeError(f"Mercado Pago não confirmou o cancelamento (status={situacao}).")
+
+
 def fetch_authorized_payment(authorized_payment_id: str) -> dict[str, Any]:
     """
     Consulta um pagamento autorizado de assinatura.

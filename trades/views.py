@@ -350,7 +350,7 @@ def _can_request_ai_analysis(user):
     # T10: analise sobre pouquissimos trades gasta uma chamada paga e queima a
     # semana do assinante para produzir um relatorio sem substancia.
     minimo = int(getattr(settings, "AI_ANALYSIS_MIN_TRADES", 10))
-    total_de_trades = Trade.objects.filter(user=user).count()
+    total_de_trades = Trade.objects.filter(user=user, is_complete=True).count()
     if total_de_trades < minimo:
         return False, None, last_success, has_new_trades, seven_days_passed
 
@@ -850,14 +850,16 @@ class GlobalAnalyticsIAView(StaffRequiredMixin, TemplateView):
             "partial_trade": dict(PartialTrade.choices),
         }
 
+        # Ver `combinacoes` em services/analytics_ia.py.
+        trades_completos = trades_qs.filter(is_complete=True)
         combos = (
-            trades_qs.values(*combo_fields)
+            trades_completos.values(*combo_fields)
             .annotate(total=Coalesce(Sum("profit_amount"), Decimal("0")))
             .order_by("-total")
         )
         top3_best_raw = list(combos[:3])
         top3_worst_raw = list(
-            trades_qs.values(*combo_fields)
+            trades_completos.values(*combo_fields)
             .annotate(total=Coalesce(Sum("profit_amount"), Decimal("0")))
             .order_by("total")[:3]
         )

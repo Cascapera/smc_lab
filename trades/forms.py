@@ -42,10 +42,16 @@ class TradeForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Opcionais no modelo por causa do registro rápido do app; no site,
+        # continuam obrigatórios.
+        for campo in Trade.DETAIL_FIELDS:
+            self.fields[campo].required = True
         # Força o select de Painel SMC a iniciar em branco, para não manter o valor anterior após refresh.
         smc_field = self.fields.get("smc_panel")
         if smc_field:
-            smc_field.choices = [("", "Selecione")] + list(smc_field.choices)
+            smc_field.choices = [("", "Selecione")] + [
+                opcao for opcao in smc_field.choices if opcao[0] != ""
+            ]
             smc_field.initial = ""
 
     def clean_symbol(self) -> str:

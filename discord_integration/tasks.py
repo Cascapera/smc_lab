@@ -5,7 +5,7 @@ from celery.exceptions import SoftTimeLimitExceeded
 
 from accounts.models import Profile
 
-from .services import sync_profile_roles
+from .services import remove_all_roles, sync_profile_roles
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +21,15 @@ def sync_user_roles(user_id: int) -> None:
         sync_profile_roles(profile)
     except Exception as exc:
         logger.error("[discord] Erro ao sincronizar usuário %s: %s", user_id, exc, exc_info=True)
+
+
+@shared_task(soft_time_limit=120, time_limit=180)
+def remove_roles(discord_user_id: str) -> None:
+    """Para conta excluída: o perfil já não guarda mais o id do Discord."""
+    try:
+        remove_all_roles(discord_user_id)
+    except Exception as exc:
+        logger.error("[discord] Erro ao remover cargos de conta excluída: %s", exc, exc_info=True)
 
 
 @shared_task(soft_time_limit=600, time_limit=660)
