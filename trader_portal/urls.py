@@ -47,6 +47,12 @@ urlpatterns = [
         name="recursos",
     ),
     path("mural/", MuralView.as_view(), name="mural"),
+    path("termos/", TemplateView.as_view(template_name="termos.html"), name="termos"),
+    path(
+        "privacidade/",
+        TemplateView.as_view(template_name="privacidade.html"),
+        name="privacidade",
+    ),
     path(
         "",
         TemplateView.as_view(template_name="landing.html"),

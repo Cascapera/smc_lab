@@ -73,6 +73,12 @@ MERCADOPAGO_PREMIUM_PLUS_SEMIANNUAL_PRICE=1000.00
 MERCADOPAGO_PREMIUM_PLUS_ANNUAL_PRICE=1800.00
 MERCADOPAGO_PREMIUM_PLUS_TEST_PRICE=5.00
 
+# Assinaturas do Google Play e da App Store (RevenueCat)
+# Chave secreta da API v1 (sk_...)
+REVENUECAT_SECRET_KEY=
+# Texto longo e aleatorio. No RevenueCat, o Authorization header do webhook e: Bearer ESTE_TEXTO
+REVENUECAT_WEBHOOK_TOKEN=
+
 # --------------------------------------------
 # Discord
 # --------------------------------------------

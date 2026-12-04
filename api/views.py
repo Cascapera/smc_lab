@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import mimetypes
 from decimal import Decimal
 
@@ -31,6 +32,7 @@ from accounts.deletion import AssinaturaNaoCancelada, excluir_conta
 from accounts.forms import UserRegistrationForm
 from macro.models import MacroScore, MacroVariation
 from macro.views import ATIVOS_VISIVEIS, rotulo_visivel, score_como_dict
+from payments.services.stores import get_store_user_id, store_status, sync_store_subscription
 from trades.analytics import compute_user_dashboard
 from trades.models import ResultType, Trade
 
@@ -47,6 +49,8 @@ from .serializers import (
     RegisterSerializer,
     TradeSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ServicoIndisponivel(APIException):
@@ -176,6 +180,28 @@ class DeleteAccountView(APIView):
                 "excluída. Tente novamente em alguns minutos."
             ) from exc
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SubscriptionView(APIView):
+    """Assinatura pelas lojas. O app chama o POST logo depois de uma compra."""
+
+    def get(self, request):
+        return Response(store_status(request.user.profile))
+
+    def post(self, request):
+        limitar(request, "assinatura", "20/m")
+        profile = request.user.profile
+        get_store_user_id(profile)
+        try:
+            sync_store_subscription(profile.pk)
+        except Exception as exc:
+            logger.exception("[api] Falha ao conferir a compra de user_id=%s", request.user.pk)
+            raise ServicoIndisponivel(
+                "Sua compra foi feita, mas ainda não conseguimos liberar o plano. "
+                "Isso acontece sozinho em alguns minutos."
+            ) from exc
+        profile.refresh_from_db()
+        return Response(store_status(profile))
 
 
 class DeviceView(APIView):

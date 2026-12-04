@@ -495,6 +495,10 @@ MERCADOPAGO_PLANS = {
 }
 MERCADOPAGO_USE_SANDBOX = env.bool("MERCADOPAGO_USE_SANDBOX", default=DEBUG)
 
+# Assinaturas do Google Play e da App Store
+REVENUECAT_SECRET_KEY = env("REVENUECAT_SECRET_KEY", default="")
+REVENUECAT_WEBHOOK_TOKEN = env("REVENUECAT_WEBHOOK_TOKEN", default="")
+
 # --------------------------------------------------------------------------------------
 # Discord
 # --------------------------------------------------------------------------------------

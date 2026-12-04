@@ -201,13 +201,13 @@
 
           <label for="{{ profile_form.terms_accepted.id_for_label }}">
             {{ profile_form.terms_accepted }}
-            <span>{{ profile_form.terms_accepted.label }}</span>
+            <span>Aceito os <a href="{% url 'termos' %}" target="_blank">termos de uso</a></span>
           </label>
           {% for error in profile_form.terms_accepted.errors %}<div class="errors">{{ error }}</div>{% endfor %}
 
           <label for="{{ profile_form.privacy_accepted.id_for_label }}">
             {{ profile_form.privacy_accepted }}
-            <span>{{ profile_form.privacy_accepted.label }}</span>
+            <span>Aceito a <a href="{% url 'privacidade' %}" target="_blank">política de privacidade</a></span>
           </label>
           {% for error in profile_form.privacy_accepted.errors %}<div class="errors">{{ error }}</div>{% endfor %}
         </div>

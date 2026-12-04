@@ -13,6 +13,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
@@ -30,6 +31,7 @@ from .services.mercadopago import (
     validate_webhook_signature,
 )
 from .services.plans import apply_payment_event, apply_preapproval_event
+from .services.stores import profiles_do_evento, sync_store_subscription
 
 logger = logging.getLogger(__name__)
 
@@ -456,6 +458,32 @@ class MercadoPagoWebhookView(View):
         if _erro_e_transitorio(exc):
             # 503 faz o Mercado Pago reenviar com backoff. Responder 200 aqui
             # descartava o evento e o plano nunca era liberado.
+            return HttpResponse(status=503)
+        return HttpResponse(status=200)
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class StoreWebhookView(View):
+    """Aviso do RevenueCat de que uma assinatura das lojas mudou."""
+
+    def post(self, request: HttpRequest) -> HttpResponse:
+        token = settings.REVENUECAT_WEBHOOK_TOKEN
+        recebido = request.headers.get("Authorization", "")
+        if not token or not constant_time_compare(recebido, f"Bearer {token}"):
+            return HttpResponse(status=401)
+
+        try:
+            evento = json.loads(request.body)["event"]
+            perfis = profiles_do_evento(evento)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return HttpResponse(status=400)
+
+        try:
+            for profile_id in perfis:
+                sync_store_subscription(profile_id)
+        except Exception:
+            logger.exception("[payments] Falha ao sincronizar assinatura da loja.")
+            # O RevenueCat reenvia.
             return HttpResponse(status=503)
         return HttpResponse(status=200)
 

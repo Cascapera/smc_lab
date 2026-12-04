@@ -25,6 +25,12 @@ class SubscriptionStatus(models.TextChoices):
     EXPIRED = "expired", "Expirado"
 
 
+class Store(models.TextChoices):
+    MERCADOPAGO = "mercadopago", "Mercado Pago"
+    GOOGLE = "google", "Google Play"
+    APPLE = "apple", "App Store"
+
+
 class Payment(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -98,6 +104,16 @@ class Subscription(models.Model):
         choices=SubscriptionStatus.choices,
         default=SubscriptionStatus.PENDING,
     )
+    # `db_default` porque, durante o deploy, o código antigo ainda grava sem o campo.
+    store = models.CharField(
+        "origem",
+        max_length=12,
+        choices=Store.choices,
+        default=Store.MERCADOPAGO,
+        db_default=Store.MERCADOPAGO,
+    )
+    # Só nas lojas: validade que esta assinatura gravou no perfil.
+    access_until = models.DateTimeField("acesso até", null=True, blank=True)
     mp_plan_id = models.CharField("plano MP", max_length=120, blank=True)
     mp_preapproval_id = models.CharField("assinatura MP", max_length=120, blank=True)
     external_reference = models.CharField("referência", max_length=120, blank=True)

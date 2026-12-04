@@ -3,7 +3,9 @@
     <div class="footer-inner">
       <div>Todos os direitos reservados © 2026 Smart Money Lab.</div>
       <div style="opacity:.85;">Desenvolvido por Guilherme Cascapera.</div>
+      <div><a href="{% url 'termos' %}">Termos de uso</a> · <a href="{% url 'privacidade' %}">Privacidade</a></div>
       <div>Para dúvidas e suporte técnico: <a href="mailto:suporte@smclab.com.br">suporte@smclab.com.br</a></div>
     </div>
+    <div style="margin-top:12px;font-size:.85rem;opacity:.85;">{% include "partials/_empresa.html" %}</div>
   </div>
 </footer>
