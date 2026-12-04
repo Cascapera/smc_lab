@@ -213,7 +213,6 @@ class TradeApiTest(ApiTestCase):
             self.assertTrue(resposta.data["display_as_anonymous"])
             imagem = self.client.get(resposta.data["screenshot_url"])
             self.assertEqual(b"".join(imagem.streaming_content), png_valido())
-            imagem.close()
             grande = SimpleUploadedFile("g.png", png_valido() + b"0" * 1024 * 1024, "image/png")
             resposta = self.client.post(
                 self.url, trade_rapido(screenshot=grande), format="multipart"
