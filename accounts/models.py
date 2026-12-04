@@ -155,6 +155,15 @@ class Profile(models.Model):
         null=True,
     )
 
+    # Identifica o aluno nas lojas de aplicativos (ver `payments.services.stores`).
+    store_user_id = models.UUIDField(
+        "código nas lojas",
+        null=True,
+        blank=True,
+        unique=True,
+        editable=False,
+    )
+
     # Guardar a sessão vigente evita varrer a tabela inteira de sessões a cada
     # login para descobrir quais eram deste usuário. Ver `logout_other_sessions`.
     current_session_key = models.CharField(

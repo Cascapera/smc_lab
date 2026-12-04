@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Termos de uso · SMC Lab{% endblock %}
+{% block content %}
+<article class="container" style="max-width:760px;padding:24px 20px;line-height:1.6;">
+  <h1>Termos de uso</h1>
+  <p>Última atualização: 4 de dezembro de 2026.</p>
+  <p>
+    Estes termos valem para o site e o aplicativo SMC Lab, oferecidos por
+    {% include "partials/_empresa.html" %} (“SMC Lab”). Ao criar uma conta, você concorda com eles.
+  </p>
+
+  <h2>1. O que é o SMC Lab</h2>
+  <p>
+    O SMC Lab é um diário de operações com relatórios, análises por inteligência artificial e um
+    painel com indicadores de mercado. Os recursos disponíveis dependem do seu plano.
+  </p>
+
+  <h2>2. Não é recomendação de investimento</h2>
+  <p>
+    O conteúdo do SMC Lab é educativo e informativo. O painel, os relatórios e as análises não são
+    recomendação, consultoria ou oferta de investimento, e não executamos operações por você.
+  </p>
+  <p>
+    Operar no mercado financeiro envolve risco e pode causar perda de todo o dinheiro investido, ou
+    mais. Resultados passados não garantem resultados futuros. As decisões são sempre suas.
+  </p>
+
+  <h2>3. Sua conta</h2>
+  <ul>
+    <li>Você precisa ter 18 anos ou mais e informar dados verdadeiros.</li>
+    <li>A conta é pessoal. Não compartilhe sua senha nem revenda o acesso.</li>
+    <li>Se suspeitar de uso indevido, troque a senha e avise o suporte.</li>
+  </ul>
+
+  <h2>4. Planos e pagamento</h2>
+  <ul>
+    <li>O preço, o período e o eventual teste grátis aparecem antes de você confirmar a compra.</li>
+    <li>
+      As assinaturas são renovadas automaticamente, pelo mesmo período, até você cancelar. Planos
+      vendidos em pagamento único não são renovados.
+    </li>
+    <li>No site, o pagamento é feito pelo Mercado Pago. No aplicativo, pela loja em que você o baixou.</li>
+    <li>Se o preço mudar, você será avisado antes da próxima cobrança e poderá cancelar.</li>
+  </ul>
+
+  <h2>5. Cancelamento e reembolso</h2>
+  <ul>
+    <li>Ao cancelar, você mantém o acesso até o fim do período já pago.</li>
+    <li>
+      <strong>Comprou no site:</strong> cancele pela sua conta do Mercado Pago ou pelo suporte. Você
+      pode desistir da compra em até 7 dias e receber o valor de volta.
+    </li>
+    <li>
+      <strong>Comprou no aplicativo:</strong> cancele nas assinaturas da sua conta Google Play ou App
+      Store. Os pedidos de reembolso são feitos à loja, sem prejuízo dos seus direitos de consumidor.
+    </li>
+    <li>Apagar o aplicativo não cancela a assinatura.</li>
+  </ul>
+
+  <h2>6. O que não é permitido</h2>
+  <ul>
+    <li>Copiar, revender ou redistribuir o painel, os relatórios ou outros conteúdos do SMC Lab.</li>
+    <li>Extrair dados de forma automática ou tentar descobrir como os indicadores são calculados.</li>
+    <li>Tentar acessar contas de outras pessoas ou prejudicar o funcionamento do serviço.</li>
+    <li>Enviar conteúdo ilegal, ofensivo ou que pertença a outra pessoa sem autorização.</li>
+  </ul>
+
+  <h2>7. Suas operações e imagens</h2>
+  <p>
+    O que você registra continua sendo seu. Você nos autoriza a guardar e processar esse conteúdo
+    para oferecer o serviço.
+  </p>
+  <p>
+    Suas operações são privadas, a menos que você escolha torná-las públicas. Operações públicas com
+    imagem podem aparecer no mural, que é aberto a qualquer pessoa. Você pode desfazer essa escolha
+    a qualquer momento.
+  </p>
+
+  <h2>8. Análises por inteligência artificial</h2>
+  <p>
+    As análises são geradas automaticamente com base no que você registrou e podem conter erros. Elas
+    não substituem orientação financeira, médica ou psicológica.
+  </p>
+
+  <h2>9. Disponibilidade</h2>
+  <p>
+    Trabalhamos para manter o serviço no ar, mas pode haver interrupções, atrasos ou falhas nos dados
+    de mercado, que vêm de terceiros. Não tome decisões com base apenas no painel.
+  </p>
+
+  <h2>10. Responsabilidade</h2>
+  <p>
+    Não respondemos por perdas em operações que você decidiu fazer. Nada nestes termos limita direitos
+    que a lei garante ao consumidor.
+  </p>
+
+  <h2>11. Encerramento da conta</h2>
+  <p>
+    Você pode excluir sua conta quando quiser, como explicado na
+    <a href="{% url 'privacidade' %}#excluir-conta">política de privacidade</a>. Podemos suspender
+    contas que descumpram estes termos, avisando o motivo.
+  </p>
+
+  <h2>12. Mudanças nestes termos</h2>
+  <p>Se fizermos uma mudança importante, avisaremos por e-mail ou no próprio serviço.</p>
+
+  <h2>13. Lei aplicável e contato</h2>
+  <p>
+    Valem as leis do Brasil, e você pode recorrer à Justiça da cidade onde mora. Dúvidas:
+    <a href="mailto:suporte@smclab.com.br">suporte@smclab.com.br</a>.
+  </p>
+</article>
+{% endblock %}

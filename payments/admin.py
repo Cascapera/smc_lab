@@ -37,11 +37,12 @@ class SubscriptionAdmin(admin.ModelAdmin):
         "user",
         "plan",
         "plan_key",
+        "store",
         "amount",
         "status",
         "mp_preapproval_id",
     )
-    list_filter = ("status", "plan")
+    list_filter = ("status", "store", "plan")
     search_fields = (
         "user__username",
         "user__email",
