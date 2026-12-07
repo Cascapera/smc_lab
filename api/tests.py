@@ -297,6 +297,47 @@ class ResumoTest(ApiTestCase):
         self.assertEqual(dados["summary"]["total_trades"], 2)
 
 
+class DashboardApiTest(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        create_trade(self.user, profit_amount=Decimal("100"))
+        create_trade(self.user, profit_amount=Decimal("-40"), result_type="loss")
+
+    def test_free_e_basic_recebem_so_o_resumo(self):
+        for plano in (Plan.FREE, Plan.BASIC):
+            with self.subTest(plano=plano):
+                create_profile(self.user, plan=plano)
+                dados = self.client.get(reverse("api:dashboard")).json()
+                self.assertIsNone(dados["advanced"])
+                self.assertEqual(dados["summary"]["total_trades"], 2)
+                self.assertEqual(
+                    [item["label"] for item in dados["result_distribution"]],
+                    ["Gain", "Loss", "Break even"],
+                )
+                self.assertEqual(dados["by_market"][0]["count"], 2)
+                self.assertIsInstance(dados["by_market"][0]["avg_profit"], float)
+                self.assertNotIn("drawdown", str(dados))
+
+    def test_premium_recebe_o_avancado(self):
+        create_profile(self.user, plan=Plan.PREMIUM)
+        avancado = self.client.get(reverse("api:dashboard")).json()["advanced"]
+        self.assertEqual(avancado["profit_factor"], 2.5)
+        self.assertEqual(avancado["longest_win_streak"], 1)
+        self.assertEqual(len(avancado["tables"]), 7)
+        self.assertEqual(avancado["tables"][0]["title"], "Por setup")
+        self.assertEqual(avancado["tables"][0]["rows"][0]["count"], 2)
+
+    def test_sem_perdas_fator_de_lucro_vem_nulo(self):
+        Trade.objects.filter(profit_amount__lt=0).delete()
+        create_profile(self.user, plan=Plan.PREMIUM_PLUS)
+        avancado = self.client.get(reverse("api:dashboard")).json()["advanced"]
+        self.assertIsNone(avancado["profit_factor"])
+
+    def test_exige_login(self):
+        self.client.credentials()
+        self.assertEqual(self.client.get(reverse("api:dashboard")).status_code, 401)
+
+
 class MacroApiTest(ApiTestCase):
     def test_exige_plano(self):
         self.assertEqual(self.client.get(reverse("api:macro")).status_code, 403)

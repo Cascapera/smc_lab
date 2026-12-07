@@ -18,6 +18,7 @@ urlpatterns = [
     path("subscription/", views.SubscriptionView.as_view(), name="subscription"),
     path("devices/", views.DeviceView.as_view(), name="devices"),
     path("summary/", views.SummaryView.as_view(), name="summary"),
+    path("dashboard/", views.DashboardView.as_view(), name="dashboard"),
     path("macro/", views.MacroView.as_view(), name="macro"),
     path("", include(router.urls)),
 ]
