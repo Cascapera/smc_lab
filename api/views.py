@@ -30,11 +30,25 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from accounts.deletion import AssinaturaNaoCancelada, excluir_conta
 from accounts.forms import UserRegistrationForm
+from accounts.models import Plan
 from macro.models import MacroScore, MacroVariation
 from macro.views import ATIVOS_VISIVEIS, rotulo_visivel, score_como_dict
 from payments.services.stores import get_store_user_id, store_status, sync_store_subscription
-from trades.analytics import compute_user_dashboard
-from trades.models import ResultType, Trade
+from trades.analytics import (
+    _aggregate_by,
+    compute_advanced_metrics,
+    compute_drawdown_series,
+    compute_user_dashboard,
+)
+from trades.models import (
+    HighTimeFrame,
+    RegionHTF,
+    ResultType,
+    SMCPanel,
+    Trade,
+    Trend,
+    Trigger,
+)
 
 from .models import DeviceToken
 from .permissions import PlanoBasico
@@ -303,6 +317,65 @@ class SummaryView(APIView):
 # --------------------------------------------------------------------------------------
 # Painel macro
 # --------------------------------------------------------------------------------------
+
+
+def _linhas(tabela: list[dict]) -> list[dict]:
+    """Linhas de `_aggregate_by` com números em float, como o app espera."""
+    return [{**linha, "avg_profit": float(linha["avg_profit"])} for linha in tabela]
+
+
+def _ou_nulo(valor):
+    """As métricas do site usam "N/D" quando não há como calcular; o app recebe null."""
+    return None if valor == "N/D" else float(valor)
+
+
+class DashboardView(APIView):
+    """
+    O Dashboard do site. O resumo vale para todos os planos; a parte avançada
+    só vai para Premium e Premium+, como o Dashboard Avançado do site. Para os
+    outros, `advanced` vem nulo: nada do avançado é calculado nem enviado.
+    """
+
+    def get(self, request):
+        painel = compute_user_dashboard(request.user)
+        resumo = painel["summary"]
+        dados = {
+            "summary": resumo,
+            "balance_series": painel["balance_series"],
+            "result_distribution": painel["result_distribution"],
+            "by_market": _linhas(painel["by_market"]),
+            "advanced": None,
+        }
+        if not request.user.profile.has_plan_at_least(Plan.PREMIUM):
+            return Response(dados)
+
+        trades = _trades_vigentes(request.user).order_by("executed_at")
+        serie = painel["balance_series"]
+        metricas = compute_advanced_metrics(trades, serie, resumo["initial_balance"], resumo)
+        drawdown, _, _ = compute_drawdown_series(serie, resumo["initial_balance"])
+        tabelas = [
+            ("Por setup", painel["by_setup"]),
+            ("Por tipo de entrada", painel["by_entry_type"]),
+            (
+                "Por contexto macro (HTF)",
+                _aggregate_by(trades, "high_time_frame", dict(HighTimeFrame.choices)),
+            ),
+            ("Por tendência", _aggregate_by(trades, "trend", dict(Trend.choices))),
+            ("Por Painel SMC", _aggregate_by(trades, "smc_panel", dict(SMCPanel.choices))),
+            ("Por região HTF", _aggregate_by(trades, "region_htf", dict(RegionHTF.choices))),
+            ("Por gatilho", _aggregate_by(trades, "trigger", dict(Trigger.choices))),
+        ]
+        dados["advanced"] = {
+            "profit_factor": _ou_nulo(metricas["profit_factor"]),
+            "payoff": _ou_nulo(metricas["payoff"]),
+            "max_drawdown": metricas["max_drawdown"],
+            "max_drawdown_pct": metricas["max_drawdown_pct"],
+            "longest_win_streak": metricas["longest_win_streak"],
+            "longest_loss_streak": metricas["longest_loss_streak"],
+            "drawdown_series": drawdown,
+            "tables": [{"title": titulo, "rows": _linhas(linhas)} for titulo, linhas in tabelas],
+        }
+        return Response(dados)
 
 
 class MacroView(APIView):
