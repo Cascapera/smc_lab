@@ -35,12 +35,17 @@ def _last_known_variations(assets: List[MacroAsset]) -> dict:
     (asset_id, -measurement_time) e percorria tudo em Python para pegar as ~32
     primeiras - uma por ativo. Em producao isso virou 1,39 milhao de linhas
     lidas a cada 5 minutos, e o custo crescia junto com a tabela.
+
+    So contam linhas coletadas de verdade (status "ok"). Uma linha de fallback
+    copia o numero de outra; se ela contasse, cada ciclo apontaria para a copia
+    do ciclo anterior e a idade do dado ficaria presa em 5 minutos.
     """
     if not assets:
         return {}
 
     ultima = MacroVariation.objects.filter(
         asset_id=OuterRef("pk"),
+        status="ok",
         variation_decimal__isnull=False,
     ).order_by("-measurement_time")
 
