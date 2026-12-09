@@ -550,6 +550,19 @@ class UltimaVariacaoConhecidaTest(TestCase):
         resultado = _last_known_variations([self.ativo_a])
         self.assertEqual(resultado[self.ativo_a.id]["variation_decimal"], 0.001)
 
+    def test_fallback_nao_conta_como_medicao(self):
+        """A idade do dado cresce: uma cópia de fallback não renova a medição."""
+        original = self._variacao(self.ativo_a, 60, 0.001)
+        MacroVariation.objects.create(
+            asset=self.ativo_a,
+            measurement_time=timezone.now() - timezone.timedelta(minutes=5),
+            variation_text="+0.5%",
+            variation_decimal=0.001,
+            status="fallback",
+        )
+        resultado = _last_known_variations([self.ativo_a])
+        self.assertEqual(resultado[self.ativo_a.id]["medido_em"], original.measurement_time)
+
     def test_ativo_sem_historico_fica_fora(self):
         self.assertEqual(_last_known_variations([self.ativo_a]), {})
 
