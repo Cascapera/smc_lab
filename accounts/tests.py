@@ -1341,3 +1341,45 @@ class DowngradeExpiredPlansTest(TestCase):
             # perfis vencidos eram 11 consultas em vez de 6.
             with self.assertNumQueries(6):
                 downgrade_expired_plans()
+
+
+class ExcluirContaSiteTest(TestCase):
+    """Página do site exigida pelo Google Play para excluir a conta sem o app."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = create_user()
+        self.url = reverse("accounts:delete_account")
+
+    def excluir(self, senha="SenhaForte123", confirmar="1"):
+        return self.client.post(self.url, {"password": senha, "confirmar": confirmar})
+
+    def test_pede_login(self):
+        resposta = self.client.get(self.url)
+        self.assertRedirects(resposta, f"{reverse('accounts:login')}?next={self.url}")
+
+    def test_exclui_e_desloga(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertRedirects(self.excluir(), "/", fetch_redirect_response=False)
+        conta = User.objects.get(pk=self.user.pk)
+        self.assertFalse(conta.is_active)
+        self.assertNotIn("user@example.com", (conta.email, conta.username))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_recusa_sem_confirmar_senha_errada_e_equipe(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.excluir(confirmar="").status_code, 400)
+        self.assertEqual(self.excluir(senha="errada").status_code, 400)
+        User.objects.filter(pk=self.user.pk).update(is_staff=True)
+        self.assertEqual(self.excluir().status_code, 403)
+        self.assertTrue(User.objects.get(pk=self.user.pk).is_active)
+
+    @patch("accounts.views.excluir_conta")
+    def test_assinatura_nao_cancelada_mantem_a_conta(self, excluir):
+        from .deletion import AssinaturaNaoCancelada
+
+        excluir.side_effect = AssinaturaNaoCancelada("pre-1")
+        self.client.force_login(self.user)
+        self.assertEqual(self.excluir().status_code, 503)
+        self.assertIn("_auth_user_id", self.client.session)

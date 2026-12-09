@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Excluir conta · SMC Lab{% endblock %}
+
+{% block content %}
+<div style="max-width:620px;margin:0 auto;">
+  <h1 style="margin:0 0 6px;">Excluir conta</h1>
+  <p style="color:#cbd5e1;margin:0 0 16px;">Conta: <strong>{{ request.user.email }}</strong></p>
+
+  <div style="background:#0b1220;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:1rem;color:#cbd5e1;font-size:14px;line-height:1.5;">
+    <p style="margin:0 0 8px;"><strong>O que acontece ao excluir:</strong></p>
+    <ul style="margin:0 0 8px;padding-left:20px;">
+      <li>Seus dados pessoais, operações, prints e análises são apagados, no site e no app.</li>
+      <li>Uma assinatura feita pelo site (Mercado Pago) é cancelada na hora.</li>
+      <li>Seus cargos no Discord são removidos.</li>
+      <li>Os registros de pagamento ficam guardados sem seus dados pessoais, como a lei exige.</li>
+    </ul>
+    <p style="margin:0;">
+      <strong>Assinou pelo Google Play ou pela App Store?</strong> Cancele também na loja
+      (Play Store → Pagamentos e assinaturas), porque a cobrança da loja não é cancelada por aqui.
+    </p>
+  </div>
+
+  <form method="post" style="margin-top:16px;display:flex;flex-direction:column;gap:12px;">
+    {% csrf_token %}
+    <label style="display:flex;flex-direction:column;gap:4px;">
+      Digite sua senha para confirmar
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <label style="display:flex;gap:8px;align-items:flex-start;">
+      <input type="checkbox" name="confirmar" value="1" required>
+      Entendo que a exclusão é definitiva e não pode ser desfeita.
+    </label>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button type="submit" class="btn" style="background:#b91c1c;color:#fff;">Excluir minha conta</button>
+      <a class="btn" href="{% url 'accounts:profile' %}">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

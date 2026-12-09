@@ -3,6 +3,7 @@ from django.urls import path, reverse_lazy
 
 from . import views
 from .views import (
+    DeleteAccountView,
     LogoutView,
     PasswordResetView,
     ProfileEditView,
@@ -19,6 +20,7 @@ urlpatterns = [
     path("register/", RegisterView.as_view(), name="register"),
     path("perfil/", ProfileView.as_view(), name="profile"),
     path("perfil/editar/", ProfileEditView.as_view(), name="profile_edit"),
+    path("excluir-conta/", DeleteAccountView.as_view(), name="delete_account"),
     path("session-status/", SessionStatusView.as_view(), name="session_status"),
     # Recuperação de senha por e-mail (GoDaddy SMTP)
     path("recuperar-senha/", PasswordResetView.as_view(), name="password_reset"),
