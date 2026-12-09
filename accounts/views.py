@@ -17,6 +17,7 @@ from django.views import View
 from django.views.generic import TemplateView
 from django_ratelimit.decorators import ratelimit
 
+from .deletion import AssinaturaNaoCancelada, excluir_conta
 from .forms import (
     AsyncPasswordResetForm,
     EmailAuthenticationForm,
@@ -226,3 +227,48 @@ class SessionStatusView(View):
                 "last_login_ts": int(last_login.timestamp()) if last_login else None,
             }
         )
+
+
+@method_decorator(
+    ratelimit(key=client_ip_key, rate="5/m", method="POST", block=False),
+    name="post",
+)
+class DeleteAccountView(LoginRequiredMixin, View):
+    """
+    Exclusão da conta pelo site.
+
+    O Google Play exige um link na web onde a pessoa peça a exclusão sem
+    instalar o app. A regra é a mesma do app (`accounts.deletion`).
+    """
+
+    template_name = "accounts/delete_account.html"
+
+    def get(self, request):
+        return render(request, self.template_name)
+
+    def post(self, request):
+        if getattr(request, "limited", False):
+            messages.warning(request, "Muitas tentativas. Aguarde alguns minutos.")
+            return render(request, self.template_name, status=429)
+        user = request.user
+        if user.is_staff or user.is_superuser:
+            messages.error(request, "Contas da equipe só são removidas pelo admin.")
+            return render(request, self.template_name, status=403)
+        if request.POST.get("confirmar") != "1":
+            messages.error(request, "Marque a confirmação para excluir a conta.")
+            return render(request, self.template_name, status=400)
+        if not user.check_password(request.POST.get("password", "")):
+            messages.error(request, "Senha incorreta.")
+            return render(request, self.template_name, status=400)
+        try:
+            excluir_conta(user)
+        except AssinaturaNaoCancelada:
+            messages.error(
+                request,
+                "Não foi possível cancelar sua assinatura agora, então a conta não foi "
+                "excluída. Tente novamente em alguns minutos.",
+            )
+            return render(request, self.template_name, status=503)
+        logout(request)
+        messages.success(request, "Sua conta foi excluída.")
+        return redirect("/")
