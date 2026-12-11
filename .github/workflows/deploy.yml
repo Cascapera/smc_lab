@@ -254,14 +254,22 @@ jobs:
           # -------------------------------------------------------------------
           # Marca as imagens com o SHA: serve para saber o que esta rodando e
           # para voltar em segundos, sem rebuild -
-          #   docker tag smclab/web:<sha> smc_lab-web && docker compose up -d web
+          #   docker tag smclab/web:<sha> <projeto>-web && docker compose up -d web
+          # (<projeto> e o compose project: `smc` na Contabo, `smc_lab` na Lightsail)
           # -------------------------------------------------------------------
           echo ">>> Marcando as imagens como ${SHA_CURTO}"
           for svc in web worker worker_interativo beat; do
             cid="$(docker compose ps -q "$svc" || true)"
             [ -n "$cid" ] || continue
+            # Com o image store do containerd (padrao do Docker 29), o `.Image`
+            # do container e o digest da config, que o `docker tag` nao acha:
+            # "No such image". O nome (`.Config.Image`, ex. `smc-web`) aponta
+            # para a mesma imagem, porque o `up -d` acima recria o container
+            # sempre que a imagem do nome muda.
             docker tag "$(docker inspect --format '{{.Image}}' "$cid")" \
-              "smclab/${svc}:${SHA_CURTO}"
+              "smclab/${svc}:${SHA_CURTO}" 2>/dev/null \
+              || docker tag "$(docker inspect --format '{{.Config.Image}}' "$cid")" \
+                "smclab/${svc}:${SHA_CURTO}"
             # Guarda as 5 marcas mais recentes por servico; o `docker images` ja
             # lista da mais nova para a mais velha. Elas nao sao dangling, entao
             # o prune semanal nao as recolheria sozinho.
