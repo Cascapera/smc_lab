@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Limpa imagens, containers e cache do Docker não utilizados
+# Limpa imagens e containers parados do Docker - só os deste projeto
 # =============================================================================
-# Remove APENAS o que não está em uso - containers em execução não são afetados
 # Execute via cron semanal: 0 3 * * 0 /path/to/docker_prune.sh
+#
+# O servidor de produção (Contabo) roda outras aplicações além do smclab, então
+# nada aqui é global: `docker system prune` apagaria containers parados, redes e
+# imagens dos outros projetos, e `docker builder prune` não tem filtro por
+# projeto (apagaria o cache de build deles). Tudo é filtrado pelo rótulo
+# `com.docker.compose.project`, que o compose põe nos containers e nas imagens
+# que ele mesmo builda.
 # =============================================================================
 
 set -euo pipefail
@@ -19,18 +25,31 @@ log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
 }
 
-log "Iniciando limpeza Docker..."
+cd "$PROJECT_DIR"
 
-# Sem `-a`, de propósito.
-#
-# `docker system prune -a` apaga TODA imagem sem container em execução — e a
-# base do Playwright (~2 GB) é uma delas. O build seguinte baixava tudo de
-# novo, transformando uma limpeza semanal em 2 GB de download no próximo
-# deploy. Sem `-a`, saem as imagens órfãs (dangling), que é o que enche o disco.
-docker system prune -f 2>&1 | tee -a "$LOG_FILE"
+# O nome do projeto sai do container em execução, e não do nome da pasta: o
+# compose normaliza o nome e o `.env` pode fixar outro (COMPOSE_PROJECT_NAME).
+cid="$(docker compose ps -q web 2>/dev/null | head -n 1 || true)"
+if [ -z "$cid" ]; then
+  log "Container web não encontrado; sem saber o projeto, nada é apagado."
+  exit 0
+fi
+PROJETO="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$cid")"
+if [ -z "$PROJETO" ]; then
+  log "Container web sem rótulo de projeto; nada é apagado."
+  exit 0
+fi
+FILTRO="label=com.docker.compose.project=${PROJETO}"
 
-# O cache do builder pode crescer bastante e não contém imagem base: aqui o
-# `-a` continua valendo.
-docker builder prune -a -f 2>&1 | tee -a "$LOG_FILE"
+log "Iniciando limpeza Docker do projeto ${PROJETO}..."
 
+docker container prune -f --filter "$FILTRO" 2>&1 | tee -a "$LOG_FILE"
+
+# Sem `-a`, de propósito: com `-a` sairia toda imagem sem container em
+# execução, inclusive a base do Playwright (~2 GB), e o deploy seguinte
+# baixaria tudo de novo. Sem `-a`, saem só as órfãs (dangling) que os builds
+# deste projeto deixam para trás, que é o que enche o disco.
+docker image prune -f --filter "$FILTRO" 2>&1 | tee -a "$LOG_FILE"
+
+docker system df 2>&1 | tee -a "$LOG_FILE"
 log "Limpeza Docker concluída."
