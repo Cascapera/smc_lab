@@ -18,16 +18,11 @@
   <div style="font-size:13px;color:#cbd5e1;opacity:.9;">Versão exclusiva para usuários premium.</div>
 </div>
 
-<div class="dash-banner">
-  <div style="display:flex; gap:10px; align-items:center; color:#e2e8f0;">
-    <span style="font-size:18px;">🚀</span>
-    <div>
-      <div style="font-weight:800; letter-spacing:.04em;">Analytics Avançados por IA</div>
-      <div style="color:#cbd5e1; font-size:13px;">A inteligência artificial irá analisar suas operações por métricas quant avançadas para que você possa evoluir seus trades.</div>
-    </div>
-  </div>
-  <a href="{% url 'trades:analytics_ia' %}" class="btn" style="padding:10px 14px; font-size:12px;">Iniciar análise por IA</a>
-</div>
+{% include "mcp_server/_banner.html" %}
+
+<p style="margin:0 0 1.5rem;">
+  <a href="{% url 'trades:statistics' %}" style="color:#38bdf8;">Ver estatísticas detalhadas: combinações, horários, ativos e mercados →</a>
+</p>
 
 {% with adv=advanced %}
 <div class="dash-summary">

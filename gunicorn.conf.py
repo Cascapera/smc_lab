@@ -16,14 +16,10 @@ threads = int(os.environ.get("GUNICORN_THREADS", 1))
 
 # Timeout do worker.
 #
-# A análise por IA ainda roda dentro do request e o cliente da OpenAI usa
-# OPENAI_TIMEOUT=90 com retentativas (trades/llm_service.py). Com o timeout
-# padrão de 30s o arbiter matava o worker no meio, devolvendo 502 ao usuário
-# depois de a OpenAI já ter cobrado a chamada. 120s cobre o caso.
-#
-# Isto é um paliativo: enquanto a análise for síncrona, uma requisição segura
-# metade da capacidade (são 2 workers). A correção real é mover a análise para
-# uma task Celery — está na Fase 2 do projeto.
+# A análise global da equipe ainda chama a OpenAI dentro do request
+# (OPENAI_TIMEOUT=90 com retentativas, em trades/llm_service.py). Com o timeout
+# padrão de 30s o arbiter matava o worker no meio, devolvendo 502 depois de a
+# OpenAI já ter cobrado a chamada. 120s cobre o caso.
 timeout = int(os.environ.get("GUNICORN_TIMEOUT", 120))
 graceful_timeout = int(os.environ.get("GUNICORN_GRACEFUL_TIMEOUT", 30))
 

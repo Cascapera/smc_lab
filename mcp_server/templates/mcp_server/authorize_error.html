@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Não foi possível conectar · SMC Lab{% endblock %}
+{% block content %}
+<div style="max-width:640px; margin:0 auto; padding:24px 0;">
+  <h1>Não foi possível conectar</h1>
+  <p>{{ message }}</p>
+  {% if mostrar_planos %}<p><a class="btn btn-primary" href="{% url 'payments:plans' %}">Ver planos</a></p>{% endif %}
+</div>
+{% endblock %}

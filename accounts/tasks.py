@@ -9,6 +9,8 @@ from django.core.mail import EmailMultiAlternatives
 from django.core.management import call_command
 from django.utils import timezone
 
+from mcp_server.limpeza import limpar_vencidos
+
 from .models import Plan, Profile
 
 logger = logging.getLogger(__name__)
@@ -52,6 +54,7 @@ def clear_expired_sessions() -> None:
     call_command("clearsessions")
     # Mesmo problema com os tokens do app: cada renovação grava uma linha.
     call_command("flushexpiredtokens")
+    limpar_vencidos()
 
 
 @shared_task

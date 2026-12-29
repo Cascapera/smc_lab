@@ -114,6 +114,7 @@ LOCAL_APPS: list[str] = [
     "payments",
     "discord_integration",
     "api",
+    "mcp_server",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -511,12 +512,36 @@ DISCORD_ROLE_BASIC_ID = env("DISCORD_ROLE_BASIC_ID", default="")
 DISCORD_ROLE_PREMIUM_ID = env("DISCORD_ROLE_PREMIUM_ID", default="")
 DISCORD_ROLE_PREMIUM_PLUS_ID = env("DISCORD_ROLE_PREMIUM_PLUS_ID", default="")
 
-# Análise por IA (OpenAI GPT-4o mini)
+# --------------------------------------------------------------------------------------
+# Conector de IA (MCP): o assinante liga o próprio Claude ou ChatGPT ao diário
+# --------------------------------------------------------------------------------------
+# Origem pública fixa. Vazio: vem do endereço que a pessoa está usando.
+MCP_PUBLIC_URL = env("MCP_PUBLIC_URL", default="")
+MCP_SERVER_VERSION = "1.0.0"
+# Para onde a autorização pode voltar. Termina em "/" = prefixo (o ChatGPT põe um id
+# depois); senão, igual. Loopback (http://localhost) é para programas de desktop.
+MCP_ALLOWED_REDIRECT_URIS = env.list(
+    "MCP_ALLOWED_REDIRECT_URIS",
+    default=[
+        "https://claude.ai/api/mcp/auth_callback",
+        "https://claude.com/api/mcp/auth_callback",
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+        "https://chatgpt.com/connector/oauth/",
+    ],
+)
+MCP_ALLOW_LOOPBACK_REDIRECT = env.bool("MCP_ALLOW_LOOPBACK_REDIRECT", default=True)
+MCP_REGISTRATIONS_PER_HOUR = env.int("MCP_REGISTRATIONS_PER_HOUR", default=300)
+# Por assinante. O site tem poucos workers: uma IA em laço não pode ocupar todos.
+MCP_CALLS_RATE = env("MCP_CALLS_RATE", default="60/m")
+MCP_CODE_TTL_SECONDS = 300
+MCP_ACCESS_TOKEN_TTL_SECONDS = 3600
+# Renovado a cada uso: só precisa conectar de novo quem passar 90 dias sem usar.
+MCP_REFRESH_TOKEN_TTL_SECONDS = 90 * 86400
+MCP_REFRESH_REUSE_GRACE_SECONDS = 60
+
+# Análise do dashboard global, só da equipe (OpenAI GPT-4o mini)
 OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
 OPENAI_ANALYTICS_MODEL = env("OPENAI_ANALYTICS_MODEL", default="gpt-4o-mini")
-# Minimo de trades para solicitar a analise por IA. Abaixo disso o relatorio sai
-# sem substancia, gasta uma chamada paga e queima a analise da semana do assinante.
-AI_ANALYSIS_MIN_TRADES = env.int("AI_ANALYSIS_MIN_TRADES", default=10)
 
 # --------------------------------------------------------------------------------------
 # Logging — fragmento para eventos JSON (macro observability)

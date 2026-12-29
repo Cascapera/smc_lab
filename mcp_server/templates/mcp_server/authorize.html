@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Autorizar acesso · SMC Lab{% endblock %}
+{% block content %}
+<div style="max-width:640px; margin:0 auto; padding:24px 0; line-height:1.6;">
+  <h1>Autorizar {{ client.client_name|default:"aplicativo" }}</h1>
+  <p>
+    <strong>{{ client.client_name|default:"Um aplicativo" }}</strong> quer acessar o seu SMC Lab como
+    <strong>{{ request.user.email }}</strong>. Com o acesso, a IA pode:
+  </p>
+  <ul>
+    <li>ler suas operações, anotações, saldo, plano e primeiro nome;</li>
+    <li>ver o Painel SMC;</li>
+    <li>registrar e editar operações no seu diário.</li>
+  </ul>
+  <p>
+    Ela não exclui operações, não publica no mural, não vê suas imagens e não envia ordens para a
+    corretora. Você remove o acesso quando quiser em <a href="{% url 'mcp_connections' %}">Conectar IA</a>.
+  </p>
+  <p>O acesso volta para: <strong>{{ redirect_host }}</strong></p>
+  {% if loopback %}
+  <p style="padding:12px 16px; border-left:4px solid #fbbf24; background:#1e293b;">
+    O retorno é para um programa neste computador. Só autorize se foi você que acabou de conectar o
+    SMC Lab num aplicativo de desktop.
+  </p>
+  {% endif %}
+  <form method="post" action="{% url 'oauth_authorize' %}">
+    {% csrf_token %}
+    {% for name, value in params.items %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+    <button class="btn btn-primary" type="submit" name="decision" value="allow" style="margin-top:0;">Autorizar</button>
+    <button class="btn" type="submit" name="decision" value="deny" style="margin-top:0;">Cancelar</button>
+  </form>
+</div>
+{% endblock %}

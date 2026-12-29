@@ -72,6 +72,9 @@ def excluir_conta(user: User) -> None:
         user.trades.all().delete()
         user.ai_analytics_runs.all().delete()
         user.device_tokens.all().delete()
+        user.mcp_tokens.all().delete()
+        user.mcp_codes.all().delete()
+        user.mcp_calls.all().delete()
         OutstandingToken.objects.filter(user=user).delete()
 
         # Perfil novo em branco: webhooks atrasados do Mercado Pago ainda

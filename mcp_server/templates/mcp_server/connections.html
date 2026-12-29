@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% load conector %}
+{% block title %}Conectar IA · SMC Lab{% endblock %}
+{% block content %}
+<style>
+  .ia{ padding:16px 0 24px; line-height:1.6; }
+  .ia .bloco{ background:#0b1220; border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:1rem 1.25rem; margin-bottom:1rem; }
+  .ia .bloco h2{ margin:0 0 .5rem; font-size:18px; }
+  .ia .colunas{ display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); }
+  .ia .linha{ display:flex; gap:10px; align-items:center; }
+  .ia .linha input{ flex:1; min-width:0; box-sizing:border-box; }
+  .ia button{ margin-top:0; }
+  .ia .exemplo{ justify-content:space-between; border-top:1px solid #1e293b; padding:8px 0; }
+  .ia .tabela{ overflow-x:auto; }
+  .ia table{ width:100%; border-collapse:collapse; font-size:14px; }
+  .ia th, .ia td{ text-align:left; padding:.5rem; border-bottom:1px solid #1e293b; }
+  .ia td form{ background:transparent; padding:0; }
+  .ia .fraco{ color:#94a3b8; font-size:13px; }
+</style>
+<div class="ia">
+  <h1>Conectar IA</h1>
+  <p>
+    Ligue o seu Claude ou ChatGPT ao SMC Lab e converse sobre as suas operações: peça análises, padrões
+    e relatórios, ou registre trades sem abrir o formulário.
+  </p>
+
+  {% if not tem_acesso %}
+  <div class="bloco">
+    <h2>Seu plano ainda não inclui este recurso</h2>
+    <p>Ele faz parte dos planos {% planos_do_conector %}.</p>
+    <a class="btn btn-primary" href="{% url 'payments:plans' %}">Ver planos</a>
+  </div>
+  {% else %}
+  <div class="bloco">
+    <h2><label for="mcp-url" style="margin:0;">Endereço do conector</label></h2>
+    <div class="linha">
+      <input id="mcp-url" value="{{ mcp_url }}" readonly />
+      <button class="btn" type="button" data-copiar="{{ mcp_url }}">Copiar</button>
+    </div>
+  </div>
+
+  <div class="colunas">
+    <div class="bloco">
+      <h2>No Claude</h2>
+      <ol>
+        <li>Em claude.ai, abra <strong>Configurações → Conectores</strong> e escolha <strong>Adicionar conector personalizado</strong>.</li>
+        <li>Nome: <strong>SMC Lab</strong>. URL: o endereço acima.</li>
+        <li>Clique em <strong>Conectar</strong>, entre no SMC Lab e autorize.</li>
+        <li>Na conversa, ative o SMC Lab no menu de ferramentas.</li>
+      </ol>
+    </div>
+    <div class="bloco">
+      <h2>No ChatGPT</h2>
+      <ol>
+        <li>Em chatgpt.com, no computador, abra as configurações de aplicativos e conectores e escolha adicionar um servidor MCP personalizado. Pode ser preciso ligar o <strong>modo de desenvolvedor</strong>.</li>
+        <li>Nome: <strong>SMC Lab</strong>. URL: o endereço acima. Autenticação: <strong>OAuth</strong>.</li>
+        <li>Entre no SMC Lab e autorize.</li>
+        <li>Na conversa, selecione o SMC Lab antes de perguntar.</li>
+      </ol>
+    </div>
+  </div>
+  <p class="fraco">Os nomes dos menus mudam de vez em quando, e o Claude e o ChatGPT decidem em quais planos deles os conectores personalizados funcionam.</p>
+
+  <div class="bloco">
+    <h2>Experimente pedir</h2>
+    {% for exemplo in exemplos %}
+    <div class="linha exemplo">
+      <span>“{{ exemplo }}”</span>
+      <button class="btn" type="button" data-copiar="{{ exemplo }}">Copiar</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="bloco">
+    <h2>O que a IA pode fazer</h2>
+    <p>
+      Ler suas operações, seu saldo e o Painel SMC, e registrar ou editar operações. Ela não exclui nada,
+      não publica no mural e não envia ordens para a corretora. As respostas podem ter erros e não são
+      recomendação de investimento. Ao trocar sua senha, todas as conexões caem.
+    </p>
+  </div>
+
+  {% if conexoes %}
+  <div class="bloco">
+    <h2>Conexões ativas</h2>
+    <div class="tabela"><table>
+      <thead><tr><th>Aplicativo</th><th>Conectado em</th><th>Último uso</th><th></th></tr></thead>
+      <tbody>
+        {% for c in conexoes %}
+        <tr>
+          <td>{{ c.client__client_name|default:"Aplicativo" }}</td>
+          <td>{{ c.desde|date:"d/m/Y H:i" }}</td>
+          <td>{{ c.ultimo_uso|date:"d/m/Y H:i"|default:"—" }}</td>
+          <td>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="family" value="{{ c.family }}" />
+              <button class="btn" type="submit">Desconectar</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% endif %}
+</div>
+<script>
+  document.querySelectorAll("[data-copiar]").forEach(function (botao) {
+    botao.addEventListener("click", function () {
+      navigator.clipboard.writeText(botao.dataset.copiar).then(function () {
+        botao.textContent = "Copiado";
+        setTimeout(function () { botao.textContent = "Copiar"; }, 1500);
+      });
+    });
+  });
+</script>
+{% endblock %}

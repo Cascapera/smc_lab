@@ -36,13 +36,13 @@ MODULOS = [
     "macro.services.network",
     "macro.services.collector",
     "macro.services.retention",
-    "trades.tasks",
     "trades.services.analytics_ia",
     "accounts.tasks",
     "discord_integration.tasks",
     # web (gunicorn)
     "accounts.views",
     "api.views",
+    "mcp_server.views",
     "trader_portal.health",
     "trader_portal.urls",
     # migrações e serviços de pagamento

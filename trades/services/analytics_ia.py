@@ -1,12 +1,5 @@
 """
-Métricas que alimentam a análise por IA.
-
-Extraído de `AnalyticsIAView.get_context_data` porque a análise deixou de rodar
-dentro do request: a task do Celery precisa montar exatamente o mesmo contexto,
-e duas cópias da mesma conta divergiriam na primeira alteração.
-
-Só entra aqui o que o prompt usa. A parte de apresentação (paginação da tabela,
-gráfico por horário, listas de choices) continua na view.
+Métricas da tela de estatísticas e do conector de IA (`mcp_server`).
 """
 
 from __future__ import annotations
@@ -142,10 +135,7 @@ def resultado_sobre_ganho_tecnico(trades_qs) -> float | None:
 
 
 def montar_contexto(user) -> dict:
-    """
-    Contexto completo da análise. Usado pela view (para renderizar) e pela task
-    do Celery (para montar o prompt), garantindo que os dois vejam o mesmo.
-    """
+    """Tudo que a tela de estatísticas mostra, já calculado."""
     base = compute_user_dashboard(user)
     trades_qs = trades_do_usuario(user)
 

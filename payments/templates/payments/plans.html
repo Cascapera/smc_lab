@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% load conector %}{% conector_em_promocao as conector_no_basic %}
 <section class="container" style="padding: 24px 0;">
   <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
     <h1 style="margin:0;">Planos</h1>
@@ -41,6 +42,7 @@
         <li>Acesso ao Painel SMC.</li>
         <li>Registro de operações.</li>
         <li>Acesso ao Dashboard.</li>
+        {% if conector_no_basic %}<li><span style="color:#22d3ee;">Conecte seu Claude ou ChatGPT</span></li>{% endif %}
       </ul>
       <form method="post" action="{% url 'payments:checkout' 'basic_monthly' %}" style="margin-top:auto;">
         {% csrf_token %}
@@ -65,6 +67,7 @@
         <li>Acesso ao Painel SMC.</li>
         <li>Registro de operações.</li>
         <li>Acesso ao Dashboard.</li>
+        {% if conector_no_basic %}<li><span style="color:#22d3ee;">Conecte seu Claude ou ChatGPT</span></li>{% endif %}
       </ul>
       <form method="post" action="{% url 'payments:checkout' 'basic_annual' %}" style="margin-top:auto;">
         {% csrf_token %}
@@ -86,7 +89,7 @@
         <li>Acesso ao Painel SMC.</li>
         <li>Registro de operações.</li>
         <li>Acesso ao Dashboard Avançado.</li>
-        <li><span style="color:#22d3ee;">Analytics com IA</span></li>
+        <li><span style="color:#22d3ee;">Conecte seu Claude ou ChatGPT</span></li>
       </ul>
       <form method="post" action="{% url 'payments:checkout' 'premium_monthly' %}" style="margin-top:auto;">
         {% csrf_token %}
@@ -111,7 +114,7 @@
         <li>Acesso ao Painel SMC.</li>
         <li>Registro de operações.</li>
         <li>Acesso ao Dashboard Avançado.</li>
-        <li><span style="color:#22d3ee;">Analytics com IA</span></li>
+        <li><span style="color:#22d3ee;">Conecte seu Claude ou ChatGPT</span></li>
       </ul>
       <form method="post" action="{% url 'payments:checkout' 'premium_annual' %}" style="margin-top:auto;">
         {% csrf_token %}
@@ -147,7 +150,7 @@
         <li>Acesso ao Painel SMC.</li>
         <li>Registro de operações.</li>
         <li>Acesso ao Dashboard Avançado.</li>
-        <li><span style="color:#22d3ee;">Analytics com IA</span></li>
+        <li><span style="color:#22d3ee;">Conecte seu Claude ou ChatGPT</span></li>
       </ul>
       <form method="post" action="{% url 'payments:checkout' 'premium_plus_monthly' %}" style="margin-top:auto;">
         {% csrf_token %}
@@ -173,7 +176,7 @@
         <li>Acesso ao Painel SMC.</li>
         <li>Registro de operações.</li>
         <li>Acesso ao Dashboard Avançado.</li>
-        <li><span style="color:#22d3ee;">Analytics com IA</span></li>
+        <li><span style="color:#22d3ee;">Conecte seu Claude ou ChatGPT</span></li>
       </ul>
       <form method="post" action="{% url 'payments:checkout' 'premium_plus_quarterly' %}" style="margin-top:auto;">
         {% csrf_token %}
@@ -199,7 +202,7 @@
         <li>Acesso ao Painel SMC.</li>
         <li>Registro de operações.</li>
         <li>Acesso ao Dashboard Avançado.</li>
-        <li><span style="color:#22d3ee;">Analytics com IA</span></li>
+        <li><span style="color:#22d3ee;">Conecte seu Claude ou ChatGPT</span></li>
       </ul>
       <form method="post" action="{% url 'payments:checkout' 'premium_plus_semiannual' %}" style="margin-top:auto;">
         {% csrf_token %}
@@ -225,7 +228,7 @@
         <li>Acesso ao Painel SMC.</li>
         <li>Registro de operações.</li>
         <li>Acesso ao Dashboard Avançado.</li>
-        <li><span style="color:#22d3ee;">Analytics com IA</span></li>
+        <li><span style="color:#22d3ee;">Conecte seu Claude ou ChatGPT</span></li>
       </ul>
       <form method="post" action="{% url 'payments:checkout' 'premium_plus_annual' %}" style="margin-top:auto;">
         {% csrf_token %}

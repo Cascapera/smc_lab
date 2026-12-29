@@ -31,8 +31,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from accounts.deletion import AssinaturaNaoCancelada, excluir_conta
 from accounts.forms import UserRegistrationForm
 from accounts.models import Plan
-from macro.models import MacroScore, MacroVariation
-from macro.views import ATIVOS_VISIVEIS, rotulo_visivel, score_como_dict
+from macro.views import painel_visivel
 from payments.services.stores import get_store_user_id, store_status, sync_store_subscription
 from trades.analytics import (
     _aggregate_by,
@@ -384,29 +383,4 @@ class MacroView(APIView):
     permission_classes = (IsAuthenticated, PlanoBasico)
 
     def get(self, request):
-        pontuacoes = MacroScore.objects.order_by("-measurement_time")[:40]
-        ultimo = MacroVariation.objects.order_by("-measurement_time").first()
-        ciclo = (
-            MacroVariation.objects.filter(measurement_time=ultimo.measurement_time).select_related(
-                "asset"
-            )
-            if ultimo
-            else []
-        )
-        variacoes = {}
-        for v in ciclo:
-            variacoes.setdefault(rotulo_visivel(v.asset.name), v)
-        return Response(
-            {
-                "scores": [score_como_dict(s) for s in pontuacoes],
-                "variations": [
-                    {
-                        "asset": rotulo,
-                        "variation_text": variacoes[rotulo].variation_text,
-                        "variation_decimal": variacoes[rotulo].variation_decimal,
-                    }
-                    for rotulo in ATIVOS_VISIVEIS
-                    if rotulo in variacoes
-                ],
-            }
-        )
+        return Response(painel_visivel())

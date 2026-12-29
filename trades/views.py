@@ -6,12 +6,10 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db import transaction
 from django.db.models import Case, Count, DecimalField, F, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, ExtractHour
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -33,7 +31,6 @@ from .analytics import (
 from .forms import TradeForm
 from .llm_service import AnalyticsLLMError
 from .models import (
-    AIAnalyticsRun,
     AIRunStatus,
     Direction,
     EntryType,
@@ -49,8 +46,7 @@ from .models import (
     Trend,
     Trigger,
 )
-from .services.analytics_ia import montar_contexto as montar_contexto_da_ia
-from .tasks import run_ai_analysis
+from .services.analytics_ia import montar_contexto
 
 
 def _safe_next_url(request, candidate: str | None, fallback: str = "trades:dashboard") -> str:
@@ -297,69 +293,10 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         return context
 
 
-# Espera curta depois de uma falha da IA. Uma falha não consome a análise da
+# Espera curta depois de uma falha da análise global. Ela não consome a análise da
 # semana, mas sem nenhum limite um erro de integração (chave inválida, cota
 # estourada) permitiria martelar a OpenAI a cada clique.
 AI_FAILURE_COOLDOWN = timedelta(minutes=10)
-
-
-def _can_request_ai_analysis(user):
-    """
-    Verifica se o usuário pode solicitar nova análise por IA.
-    Só pode quando: (1) passaram 7+ dias desde a última análise **bem-sucedida**
-    e (2) existe pelo menos 1 trade novo desde essa análise.
-    Administradores (is_staff ou is_superuser) não têm limite semanal.
-
-    Só execuções com status `success` contam. Antes, o critério era "tem texto
-    em result" e o texto de erro era gravado ali: uma indisponibilidade da
-    OpenAI bloqueava o assinante por 7 dias e ainda exibia a mensagem de erro
-    como se fosse o resumo da IA.
-
-    Retorna (pode_solicitar, proxima_disponivel_em, ultima_execucao_ok,
-             tem_trades_novos, seven_days_passed).
-    """
-    runs = AIAnalyticsRun.objects.filter(user=user)
-    last_success = runs.filter(status=AIRunStatus.SUCCESS).order_by("-requested_at").first()
-
-    # Falha recente: segura por alguns minutos, sem queimar a análise da semana.
-    last_failure = runs.filter(status=AIRunStatus.FAILED).order_by("-requested_at").first()
-    if last_failure:
-        retry_at = last_failure.requested_at + AI_FAILURE_COOLDOWN
-        if retry_at > timezone.now():
-            return False, retry_at, last_success, True, True
-
-    if getattr(user, "is_staff", False) or getattr(user, "is_superuser", False):
-        return True, None, last_success, True, True
-
-    from django.conf import settings
-
-    ref_run = last_success
-
-    seven_days_passed = ref_run is None or (
-        ref_run.requested_at + timedelta(days=7) <= timezone.now()
-    )
-    # `created_at`, nao `executed_at`: a data de execucao e digitada pelo usuario.
-    # Quem registrava hoje 10 trades da semana passada (backfill) via
-    # "Registre pelo menos um novo trade", e um trade com data futura satisfazia
-    # o gate sem nada ter acontecido.
-    has_new_trades = (
-        ref_run is None
-        or Trade.objects.filter(user=user, created_at__gt=ref_run.requested_at).exists()
-    )
-
-    # T10: analise sobre pouquissimos trades gasta uma chamada paga e queima a
-    # semana do assinante para produzir um relatorio sem substancia.
-    minimo = int(getattr(settings, "AI_ANALYSIS_MIN_TRADES", 10))
-    total_de_trades = Trade.objects.filter(user=user, is_complete=True).count()
-    if total_de_trades < minimo:
-        return False, None, last_success, has_new_trades, seven_days_passed
-
-    can_request = seven_days_passed and has_new_trades
-    next_available = None
-    if ref_run and not can_request:
-        next_available = ref_run.requested_at + timedelta(days=7)
-
-    return can_request, next_available, last_success, has_new_trades, seven_days_passed
 
 
 class AdvancedDashboardView(PlanRequiredMixin, TemplateView):
@@ -485,19 +422,20 @@ class AdvancedDashboardView(PlanRequiredMixin, TemplateView):
         return context
 
 
-class AnalyticsIAView(PlanRequiredMixin, TemplateView):
+class StatisticsView(PlanRequiredMixin, TemplateView):
     """
-    Analytics avançado por IA. Apenas Premium/Premium+.
-    Limite: 1 solicitação por semana por usuário.
-    Métricas são pré-calculadas; a IA responde apenas a perguntas específicas (economia de tokens).
+    Estatísticas detalhadas: combinações, horários, ativos e mercados.
+
+    Era a tela da análise por GPT. A interpretação passou para a IA do próprio assinante,
+    pelo conector (`mcp_server`); os números continuam aqui.
     """
 
-    template_name = "trades/analytics_ia.html"
+    template_name = "trades/statistics.html"
     required_plan = Plan.PREMIUM
 
     def get_insufficient_message(self):
         return mark_safe(
-            "A análise por IA é exclusiva para planos Premium e Premium+. "
+            "As estatísticas detalhadas são exclusivas para planos Premium e Premium+. "
             f'Assine em <a href="{reverse("payments:plans")}">Planos</a> '
             "ou entre em contato pelo "
             '<a href="https://wa.me/5511975743767" target="_blank" rel="noopener">WhatsApp</a>.'
@@ -507,8 +445,7 @@ class AnalyticsIAView(PlanRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         user = self.request.user
 
-        # Mesmas metricas que a task do Celery usa para montar o prompt.
-        dados = montar_contexto_da_ia(user)
+        dados = montar_contexto(user)
         base = dados["dashboard"]
         trades_qs = dados["trades_qs"]
         context.update({chave: valor for chave, valor in dados.items() if chave != "trades_qs"})
@@ -589,81 +526,7 @@ class AnalyticsIAView(PlanRequiredMixin, TemplateView):
                 }
             )
 
-        can_request, next_available, last_run, has_new_trades, seven_days_passed = (
-            _can_request_ai_analysis(user)
-        )
-        context["ai_can_request"] = can_request
-        context["ai_next_available"] = next_available
-        context["ai_last_run"] = last_run
-        context["ai_has_new_trades"] = has_new_trades
-        context["ai_seven_days_passed"] = seven_days_passed
-        context["ai_requested"] = self.request.GET.get("requested") == "1"
-
         return context
-
-    def post(self, request, *args, **kwargs):
-        can_request, next_available, last_run, has_new_trades, seven_days_passed = (
-            _can_request_ai_analysis(request.user)
-        )
-        if not can_request:
-            if not has_new_trades:
-                messages.warning(
-                    request,
-                    "Registre pelo menos um novo trade desde a última análise para solicitar uma nova.",
-                )
-            else:
-                messages.warning(
-                    request,
-                    "Sua próxima análise poderá ser realizada após 7 dias da última.",
-                )
-            return redirect(reverse("trades:analytics_ia"))
-
-        # Trava por usuario: sem ela, duplo clique ou duas abas passavam os dois
-        # pela checagem antes de qualquer `create`, e com 2 workers do gunicorn
-        # saiam DUAS chamadas pagas a OpenAI.
-        chave_da_trava = f"ai-analysis:{request.user.pk}"
-        if not cache.add(chave_da_trava, "1", 300):
-            messages.info(request, "Sua analise ja esta sendo gerada. Aguarde alguns instantes.")
-            return redirect(reverse("trades:analytics_ia") + "?requested=1")
-
-        run = AIAnalyticsRun.objects.create(user=request.user)
-
-        # A chamada a OpenAI sai do request: leva ate 90s e ocupava metade da
-        # capacidade do site (2 workers). `on_commit` porque com ATOMIC_REQUESTS
-        # a task sairia antes do commit e nao encontraria a execucao.
-        transaction.on_commit(lambda: run_ai_analysis.delay(run.pk))
-
-        messages.info(
-            request,
-            "Analise solicitada. O resultado aparece nesta pagina assim que ficar pronto.",
-        )
-        return redirect(reverse("trades:analytics_ia") + "?requested=1")
-
-
-class AnalyticsIAStatusView(PlanRequiredMixin, View):
-    """
-    Situação da última análise do usuário, consultada pela página enquanto a
-    task roda em background.
-
-    Devolve JSON porque é consumida por fetch(): um redirect de HTML quebraria o
-    polling. Só expõe a execução do próprio usuário logado.
-    """
-
-    required_plan = Plan.PREMIUM
-
-    def get(self, request, *args, **kwargs):
-        run = AIAnalyticsRun.objects.filter(user=request.user).order_by("-requested_at").first()
-        if run is None:
-            return JsonResponse({"status": "none"})
-
-        return JsonResponse(
-            {
-                "status": run.status,
-                "pronta": run.status == AIRunStatus.SUCCESS,
-                "falhou": run.status == AIRunStatus.FAILED,
-                "solicitada_em": run.requested_at.isoformat(),
-            }
-        )
 
 
 class GlobalDashboardView(StaffRequiredMixin, TemplateView):
