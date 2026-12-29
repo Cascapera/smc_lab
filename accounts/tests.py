@@ -1383,3 +1383,55 @@ class ExcluirContaSiteTest(TestCase):
         self.client.force_login(self.user)
         self.assertEqual(self.excluir().status_code, 503)
         self.assertIn("_auth_user_id", self.client.session)
+
+
+class LoginComTokenVencidoTest(TestCase):
+    """Toque duplo em "Entrar": o segundo envio chega com o token de CSRF já trocado."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = create_user("toque@test.com", password="SenhaForte123")
+        create_profile(self.user)
+        self.navegador = Client(enforce_csrf_checks=True)
+
+    def enviar(self, destino="/accounts/perfil/", email="toque@test.com", token=None):
+        url = f"{reverse('accounts:login')}?next={destino}"
+        if token is None:
+            token = self.navegador.get(url).context["csrf_token"]
+        dados = {
+            "username": email,
+            "password": "SenhaForte123",
+            "csrfmiddlewaretoken": str(token),
+        }
+        return str(token), self.navegador.post(url, dados)
+
+    def test_segundo_toque_segue_para_o_destino(self):
+        token, primeira = self.enviar()
+        _, segunda = self.enviar(token=token, email=" Toque@Test.com ")
+        for resposta in (primeira, segunda):
+            self.assertRedirects(resposta, "/accounts/perfil/", fetch_redirect_response=False)
+
+    def test_nao_redireciona_para_fora_do_site(self):
+        token, _ = self.enviar()
+        for destino in ("https://golpe.com/", "//golpe.com", "javascript:alert(1)", ""):
+            with self.subTest(destino):
+                _, resposta = self.enviar(token=token, destino=destino)
+                self.assertRedirects(resposta, "/", fetch_redirect_response=False)
+
+    def test_outra_conta_ve_o_login_e_nao_entra_na_que_estava_aberta(self):
+        token, _ = self.enviar()
+        _, resposta = self.enviar(token=token, email="outra@test.com")
+        self.assertContains(resposta, "A página de login expirou", status_code=403)
+
+    def test_sem_sessao_recusa_e_mostra_o_login_de_novo(self):
+        token, resposta = self.enviar(token="x" * 64)
+        self.assertContains(resposta, "A página de login expirou", status_code=403)
+        self.assertNotIn("_auth_user_id", self.navegador.session)
+        novo = resposta.context["csrf_token"]
+        self.assertEqual(self.enviar(token=novo)[1].status_code, 302)
+
+    def test_outras_paginas_continuam_com_a_recusa_padrao(self):
+        self.enviar()
+        resposta = self.navegador.post("/accounts/perfil/editar/", {})
+        self.assertEqual(resposta.status_code, 403)
+        self.assertNotContains(resposta, "login expirou", status_code=403)
