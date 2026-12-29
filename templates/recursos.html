@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% load conector %}
 {% block content %}
 <section class="container recursos-hero">
   <p class="eyebrow">Recursos</p>
   <h1 class="recursos-title">Ferramentas para traders de Smart Money</h1>
   <p class="recursos-lede">
-  Tudo o que você precisa em um só lugar: registre, audite e acompanhe seus trades com precisão, explore dashboards inteligentes, identifique tendências e o fluxo do mercado com o Painel Macro, e utilize analytics com IA para evoluir com clareza e consistência.
+  Tudo o que você precisa em um só lugar: registre, audite e acompanhe seus trades com precisão, explore dashboards inteligentes, identifique tendências e o fluxo do mercado com o Painel Macro, e conecte seu Claude ou ChatGPT ao diário para evoluir com clareza e consistência.
   </p>
   <div class="cta-row" style="margin-top:18px;">
     <a class="btn btn-primary" href="{% url 'accounts:login' %}">Entrar</a>
@@ -24,8 +25,8 @@
   </article>
 
   <article class="recurso-card">
-    <p class="tag">IA & Analytics</p>
-    <p>Analytics com IA para detectar padrões, setups mais lucrativos e riscos que merecem atenção.</p>
+    <p class="tag">Sua IA conectada</p>
+    <p>Ligue o seu Claude ou ChatGPT ao diário: peça análises, encontre padrões, receba relatórios e registre trades conversando. Planos {% planos_do_conector %}.</p>
   </article>
 
   <article class="recurso-card">

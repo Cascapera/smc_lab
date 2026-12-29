@@ -56,6 +56,7 @@
           <a class="btn btn-block" href="{% url 'trades:dashboard_global' %}">Global</a>
           {% endif %}
           <a class="btn btn-block" href="{% url 'trades:trade_add' %}">Novo Trade</a>
+          <a class="btn btn-block" href="{% url 'mcp_connections' %}">Conectar IA</a>
           <a class="btn btn-block" href="{% url 'accounts:profile' %}">Perfil</a>
           <form class="form-logout-block" method="post" action="{% url 'accounts:logout' %}">
             {% csrf_token %}

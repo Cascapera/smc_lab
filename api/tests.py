@@ -273,7 +273,7 @@ class TradeIncompletoNoSiteTest(ApiTestCase):
             "dashboard",
             "dashboard_advanced",
             "dashboard_global",
-            "analytics_ia",
+            "statistics",
             "analytics_ia_global",
         ):
             self.assertEqual(self.client.get(reverse(f"trades:{nome}")).status_code, 200, nome)

@@ -1,92 +1,12 @@
 {% extends "base.html" %}
 
 {% block content %}
-{% load trades_tags %}
 <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:0.5rem;">
-  <h1 style="margin:0;">Analytics avançado por IA</h1>
-  <div style="font-size:13px;color:#cbd5e1;opacity:.9;">Premium / Premium+. Limite: 1 análise por semana.</div>
+  <h1 style="margin:0;">Estatísticas detalhadas</h1>
+  <div style="font-size:13px;color:#cbd5e1;opacity:.9;">Premium / Premium+</div>
 </div>
 
-{% if not ai_can_request and ai_next_available %}
-<div style="margin-bottom:1rem; padding:12px 16px; border-radius:8px; background:rgba(254,243,199,0.15); border:1px solid rgba(254,243,199,0.4); color:#e2e8f0;">
-  <strong>Sua próxima análise poderá ser realizada em:</strong> {{ ai_next_available|date:"d/m/Y" }} às {{ ai_next_available|time:"H:i" }}.
-  {% if not ai_has_new_trades %}
-  <br><span style="color:#fcd34d;">Registre pelo menos um novo trade desde a última análise para solicitar uma nova.</span>
-  {% endif %}
-</div>
-{% endif %}
-
-<div style="margin-bottom:1.5rem; padding:14px 16px; border-radius:12px; border:1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04);">
-  <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
-    <div style="color:#e2e8f0;">
-      <div style="font-weight:800; letter-spacing:.04em;">Solicitar análise</div>
-      <div style="color:#cbd5e1; font-size:13px;">A Inteligência Artificial, treinada com machine learning, analisa suas operações e entrega uma análise completa com insights valiosos para sua evolução como trader.<br>Só é possível nova análise após 7 dias da última e se houver novos trades registrados.</div>
-    </div>
-    <div>
-      {% if ai_can_request %}
-        <form method="post" action="{% url 'trades:analytics_ia' %}" style="display:inline;">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-primary" style="padding:10px 14px; font-size:12px;">Solicitar análise por IA</button>
-        </form>
-      {% else %}
-        {% if ai_last_run %}
-          <p style="margin:0; color:#cbd5e1; font-size:13px;">Abaixo está sua <strong>última análise</strong>. Quando puder solicitar uma nova, o botão aparecerá aqui.</p>
-          <p style="margin:0.25rem 0 0; color:#94a3b8; font-size:12px;">Última análise: {{ ai_last_run.requested_at|date:"d/m/Y H:i" }}</p>
-        {% else %}
-          <p style="margin:0; color:#cbd5e1; font-size:13px;">Aguarde a data acima ou registre novos trades para solicitar uma nova análise.</p>
-        {% endif %}
-      {% endif %}
-    </div>
-  </div>
-</div>
-
-{% if ai_requested %}
-<div id="ai-aviso" style="margin-bottom:1.5rem; padding:12px 16px; border-radius:8px; background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.4); color:#e2e8f0;">
-  <span id="ai-aviso-texto">Gerando sua análise… esta página se atualiza sozinha quando ficar pronta.</span>
-</div>
-
-{# A análise roda em background: acompanhamos o estado e recarregamos quando terminar. #}
-<script>
-(function () {
-  var aviso = document.getElementById("ai-aviso");
-  var texto = document.getElementById("ai-aviso-texto");
-  if (!aviso) return;
-
-  var url = "{% url 'trades:analytics_ia_status' %}";
-  var tentativas = 0;
-  var LIMITE = 60;          // ~5 minutos: além disso algo está errado
-  var INTERVALO = 5000;
-
-  function verificar() {
-    tentativas += 1;
-    if (tentativas > LIMITE) {
-      texto.textContent = "A análise está demorando mais que o normal. Recarregue a página em alguns minutos.";
-      return;
-    }
-    fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (dados) {
-        if (!dados) { setTimeout(verificar, INTERVALO); return; }
-        if (dados.pronta) {
-          texto.textContent = "Análise pronta! Carregando…";
-          window.location = "{% url 'trades:analytics_ia' %}";
-          return;
-        }
-        if (dados.falhou) {
-          aviso.style.background = "rgba(248,113,113,0.15)";
-          aviso.style.borderColor = "rgba(248,113,113,0.4)";
-          texto.textContent = "Não foi possível gerar a análise agora. Tente novamente em alguns minutos.";
-          return;
-        }
-        setTimeout(verificar, INTERVALO);
-      })
-      .catch(function () { setTimeout(verificar, INTERVALO); });
-  }
-
-  setTimeout(verificar, INTERVALO);
-})();
-</script>
-{% endif %}
+{% include "mcp_server/_banner.html" %}
 
 <section style="margin-bottom:2rem;">
   <h2>Principais trades:</h2>
@@ -235,7 +155,7 @@
 
 <section style="margin-bottom:2rem;">
   <h2>Impacto ao evitar as combinações negativas</h2>
-  <p style="color:#e2e8f0;">Se você parar de fazer as combinações negativas acima, seu ganho irá melhorar em <strong>R$ {{ improvement_reais }}</strong>, e seu resultado acumulado seria <strong>R$ {{ improvement_new_total }}</strong>, o que representa uma melhora de <strong>{{ improvement_pct }}%</strong>.</p>
+  <p style="color:#e2e8f0;">Se você parar de fazer as combinações negativas acima, seu ganho irá melhorar em <strong>R$ {{ improvement_reais }}</strong>, e seu resultado acumulado seria <strong>R$ {{ improvement_new_total }}</strong>{% if improvement_pct is not None %}, o que representa uma melhora de <strong>{{ improvement_pct }}%</strong>{% endif %}.</p>
 </section>
 
 <section style="margin-bottom:2rem;">
@@ -261,7 +181,7 @@
 </section>
 
 <section style="margin-bottom:2rem;">
-  <h2>Métricas disponíveis para análise</h2>
+  <h2>Métricas gerais</h2>
   {% with adv=advanced %}
   <div style="display:flex;flex-wrap:wrap;gap:1rem;margin-top:1rem;">
     <div style="background:#1e293b;padding:1rem;border-radius:8px;flex:1;min-width:140px;">
@@ -290,18 +210,6 @@
     </div>
   </div>
   {% endwith %}
-</section>
-
-<section style="margin-bottom:2rem;">
-  <h2>Resumo final :</h2>
-  <div style="padding:1.5rem; border-radius:12px; border:1px solid #334155; background:rgba(15,23,42,0.6); color:#e2e8f0;">
-    {% if ai_last_run and ai_last_run.result %}
-      <div style="white-space:pre-wrap;">{{ ai_last_run.result|format_analytics_result }}</div>
-      <p style="margin:1rem 0 0; color:#94a3b8; font-size:12px;">Análise de {{ ai_last_run.requested_at|date:"d/m/Y H:i" }}</p>
-    {% else %}
-      <p style="margin:0; color:#94a3b8;">Aqui será exibido um resumo final da nova análise. Solicite uma nova análise quando o botão estiver disponível.</p>
-    {% endif %}
-  </div>
 </section>
 
 <p>

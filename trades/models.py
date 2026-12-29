@@ -317,9 +317,8 @@ class AIRunStatus(models.TextChoices):
 
 class AIAnalyticsRun(models.Model):
     """
-    Registro de cada execução de análise por IA (limite 1x por semana).
-    Só é criado quando há chamada real à LLM. result guarda a resposta da IA.
-    Apenas execuções com status `success` contam para o limite semanal.
+    Análises por GPT feitas até dezembro de 2026, quando o conector de IA (`mcp_server`)
+    as substituiu. Nada mais grava aqui; a tabela guarda o histórico dos assinantes.
     """
 
     user = models.ForeignKey(
