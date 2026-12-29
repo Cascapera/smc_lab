@@ -27,6 +27,8 @@
   <a href="{% url 'trades:dashboard_advanced' %}" class="btn btn-primary" style="padding:10px 14px; font-size:12px;">Ver detalhes</a>
 </div>
 
+{% include "mcp_server/_banner.html" %}
+
 {% with summary=dashboard.summary %}
 <div class="dash-summary">
     <div><strong>Total trades</strong><div>{{ summary.total_trades }}</div></div>

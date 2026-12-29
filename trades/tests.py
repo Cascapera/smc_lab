@@ -3,12 +3,10 @@ Testes do app trades - CRUD, analytics, forms, views e llm_service.
 """
 
 import os
-from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
@@ -26,9 +24,8 @@ from .analytics import (
     compute_user_dashboard,
 )
 from .forms import TradeForm
-from .llm_service import AnalyticsLLMError, run_analytics_llm, run_global_analytics_llm
+from .llm_service import AnalyticsLLMError, run_global_analytics_llm
 from .models import (
-    AIAnalyticsRun,
     AIRunStatus,
     Direction,
     EntryType,
@@ -46,7 +43,6 @@ from .models import (
     Trigger,
 )
 from .services.analytics_ia import melhora_possivel
-from .tasks import run_ai_analysis
 
 User = get_user_model()
 
@@ -548,26 +544,6 @@ class AnalyticsLLMErrorTest(TestCase):
         self.assertTrue(issubclass(AnalyticsLLMError, Exception))
 
 
-class RunAnalyticsLLMTest(TestCase):
-    """Testes de run_analytics_llm."""
-
-    def test_retorna_vazio_quando_api_key_nao_configurada(self):
-        with patch("trades.llm_service.settings") as mock_settings:
-            mock_settings.OPENAI_API_KEY = ""
-            result = run_analytics_llm({})
-        self.assertEqual(result, "")
-
-    @patch("trades.llm_service.settings")
-    def test_levanta_analytics_llm_error_apos_retries(self, mock_settings):
-        mock_settings.OPENAI_API_KEY = "sk-test"
-        mock_settings.OPENAI_ANALYTICS_MODEL = "gpt-4o-mini"
-        with patch("openai.OpenAI") as mock_openai:
-            mock_client = mock_openai.return_value
-            mock_client.chat.completions.create.side_effect = Exception("API Error")
-            with self.assertRaises(AnalyticsLLMError):
-                run_analytics_llm({"top3_best_combos": [], "top3_worst_combos": []})
-
-
 class RunGlobalAnalyticsLLMTest(TestCase):
     """Testes de run_global_analytics_llm."""
 
@@ -581,164 +557,6 @@ class RunGlobalAnalyticsLLMTest(TestCase):
 # ---------------------------------------------------------------------------
 # Views - Analytics IA (tratamento de erro)
 # ---------------------------------------------------------------------------
-
-
-class AnalyticsIARunTaskTest(TestCase):
-    """
-    A análise agora roda em background. Estes testes exercitam a task, que é
-    onde o comportamento passou a viver.
-
-    Regressão mantida do incidente anterior: falha da OpenAI não pode gravar o
-    texto de erro em `result` — ele apareceria na tela como "Resumo final" e
-    contaria como a análise da semana do assinante.
-    """
-
-    def setUp(self):
-        self.user = create_user()
-        create_profile(self.user, plan=Plan.PREMIUM)
-        for _ in range(12):
-            create_trade(self.user)
-
-    def _executar(self):
-        run = AIAnalyticsRun.objects.create(user=self.user)
-        run_ai_analysis(run.pk)
-        run.refresh_from_db()
-        return run
-
-    @patch("trades.llm_service.run_analytics_llm")
-    def test_sucesso_marca_como_success(self, mock_run):
-        mock_run.return_value = "Analise gerada pela IA."
-        run = self._executar()
-        self.assertEqual(run.status, AIRunStatus.SUCCESS)
-        self.assertIn("Analise gerada pela IA.", run.result)
-
-    @patch("trades.llm_service.run_analytics_llm")
-    def test_falha_marca_como_failed_sem_sujar_o_resultado(self, mock_run):
-        mock_run.side_effect = AnalyticsLLMError("Erro na API")
-        run = self._executar()
-        self.assertEqual(run.status, AIRunStatus.FAILED)
-        self.assertEqual(run.result, "")
-        self.assertIn("Erro na API", run.error_detail)
-
-    @patch("trades.llm_service.run_analytics_llm")
-    def test_resposta_vazia_e_falha(self, mock_run):
-        """Sem OPENAI_API_KEY o serviço devolve texto vazio, que não é análise."""
-        mock_run.return_value = ""
-        run = self._executar()
-        self.assertEqual(run.status, AIRunStatus.FAILED)
-
-    @patch("trades.llm_service.run_analytics_llm")
-    def test_erro_inesperado_tambem_encerra_a_execucao(self, mock_run):
-        """Ficar `pending` para sempre travaria o usuário sem mostrar resultado."""
-        mock_run.side_effect = RuntimeError("banco caiu")
-        run = self._executar()
-        self.assertEqual(run.status, AIRunStatus.FAILED)
-
-    @patch("trades.llm_service.run_analytics_llm")
-    def test_reentrega_nao_refaz_chamada_paga(self, mock_run):
-        mock_run.return_value = "Analise."
-        run = AIAnalyticsRun.objects.create(user=self.user)
-        run_ai_analysis(run.pk)
-        run_ai_analysis(run.pk)
-        self.assertEqual(mock_run.call_count, 1)
-
-    def test_execucao_inexistente_nao_quebra(self):
-        self.assertEqual(run_ai_analysis(999999), "run_inexistente")
-
-
-class AnalyticsIAViewAssincronaTest(TestCase):
-    """A chamada à OpenAI saiu do request: ele só cria a execução e enfileira."""
-
-    def setUp(self):
-        self.user = create_user()
-        create_profile(self.user, plan=Plan.PREMIUM)
-        for _ in range(12):
-            create_trade(self.user)
-        self.client.force_login(self.user)
-        cache.delete(f"ai-analysis:{self.user.pk}")
-
-    def tearDown(self):
-        cache.delete(f"ai-analysis:{self.user.pk}")
-
-    @patch("trades.views.run_ai_analysis")
-    def test_post_enfileira_e_nao_chama_a_llm(self, mock_task):
-        with patch("trades.llm_service.run_analytics_llm") as mock_llm:
-            resposta = self.client.post(reverse("trades:analytics_ia"))
-
-        self.assertEqual(resposta.status_code, 302)
-        mock_llm.assert_not_called()
-        run = AIAnalyticsRun.objects.get(user=self.user)
-        self.assertEqual(run.status, AIRunStatus.PENDING)
-
-    @patch("trades.views.run_ai_analysis")
-    def test_duplo_clique_gera_uma_execucao_so(self, mock_task):
-        """
-        Sem trava, os dois requests passavam pela checagem antes de qualquer
-        create e, com 2 workers, saíam DUAS chamadas pagas.
-        """
-        self.client.post(reverse("trades:analytics_ia"))
-        self.client.post(reverse("trades:analytics_ia"))
-        self.assertEqual(AIAnalyticsRun.objects.filter(user=self.user).count(), 1)
-
-    def test_status_devolve_json(self):
-        AIAnalyticsRun.objects.create(user=self.user)
-        resposta = self.client.get(reverse("trades:analytics_ia_status"))
-        self.assertEqual(resposta.status_code, 200)
-        self.assertEqual(resposta.json()["status"], AIRunStatus.PENDING)
-        self.assertFalse(resposta.json()["pronta"])
-
-    def test_status_sinaliza_pronta(self):
-        AIAnalyticsRun.objects.create(user=self.user, status=AIRunStatus.SUCCESS, result="pronto")
-        resposta = self.client.get(reverse("trades:analytics_ia_status"))
-        self.assertTrue(resposta.json()["pronta"])
-
-    def test_status_nao_vaza_execucao_de_outro_usuario(self):
-        outro = create_user(email="outro-ia@test.com")
-        AIAnalyticsRun.objects.create(user=outro, status=AIRunStatus.SUCCESS, result="x")
-        resposta = self.client.get(reverse("trades:analytics_ia_status"))
-        self.assertEqual(resposta.json()["status"], "none")
-
-
-class GateDaAnaliseTest(TestCase):
-    """Quem pode pedir análise, e quando."""
-
-    def setUp(self):
-        self.user = create_user()
-        create_profile(self.user, plan=Plan.PREMIUM)
-        self.client.force_login(self.user)
-
-    def test_poucos_trades_nao_pode_pedir(self):
-        """Relatório sem substância gasta chamada paga e queima a semana."""
-        for _ in range(3):
-            create_trade(self.user)
-        resposta = self.client.get(reverse("trades:analytics_ia"))
-        self.assertFalse(resposta.context["ai_can_request"])
-
-    def test_com_trades_suficientes_pode_pedir(self):
-        for _ in range(12):
-            create_trade(self.user)
-        resposta = self.client.get(reverse("trades:analytics_ia"))
-        self.assertTrue(resposta.context["ai_can_request"])
-
-    def test_backfill_nao_conta_como_trade_novo(self):
-        """
-        `executed_at` é digitado pelo usuário: registrar hoje trades da semana
-        passada dizia "registre um novo trade", e um trade com data futura
-        satisfazia o gate sem nada ter acontecido.
-        """
-        for _ in range(12):
-            create_trade(self.user)
-        run = AIAnalyticsRun.objects.create(
-            user=self.user, status=AIRunStatus.SUCCESS, result="analise"
-        )
-        run.requested_at = timezone.now() - timedelta(days=10)
-        run.save(update_fields=["requested_at"])
-
-        # Trade antigo registrado agora: `created_at` é novo, `executed_at` não.
-        create_trade(self.user, executed_at=timezone.now() - timedelta(days=30))
-
-        resposta = self.client.get(reverse("trades:analytics_ia"))
-        self.assertTrue(resposta.context["ai_can_request"])
 
 
 class GlobalAnalyticsIAViewErrorHandlingTest(TestCase):

@@ -87,6 +87,39 @@ def score_como_dict(s) -> dict:
     }
 
 
+def painel_visivel(leituras: int = 40) -> dict:
+    """
+    Últimas pontuações e a variação dos ativos visíveis, para o app e o conector de IA.
+
+    O filtro por `ATIVOS_VISIVEIS` fica aqui para nenhum dos dois poder esquecê-lo.
+    """
+    ultimo = MacroVariation.objects.order_by("-measurement_time").first()
+    ciclo = (
+        MacroVariation.objects.filter(measurement_time=ultimo.measurement_time).select_related(
+            "asset"
+        )
+        if ultimo
+        else []
+    )
+    variacoes = {}
+    for v in ciclo:
+        variacoes.setdefault(rotulo_visivel(v.asset.name), v)
+    return {
+        "scores": [
+            score_como_dict(s) for s in MacroScore.objects.order_by("-measurement_time")[:leituras]
+        ],
+        "variations": [
+            {
+                "asset": rotulo,
+                "variation_text": variacoes[rotulo].variation_text,
+                "variation_decimal": variacoes[rotulo].variation_decimal,
+            }
+            for rotulo in ATIVOS_VISIVEIS
+            if rotulo in variacoes
+        ],
+    }
+
+
 def variacao_como_dict(v) -> dict:
     return {
         "asset": v.asset.name,

@@ -3,7 +3,7 @@
 {% block content %}
 <article class="container" style="max-width:760px;padding:24px 20px;line-height:1.6;">
   <h1>Política de privacidade</h1>
-  <p>Última atualização: 4 de dezembro de 2026.</p>
+  <p>Última atualização: 29 de dezembro de 2026.</p>
   <p>
     Esta política explica como o site e o aplicativo SMC Lab tratam seus dados pessoais. A responsável
     é {% include "partials/_empresa.html" %}. Para qualquer assunto sobre seus dados, escreva para
@@ -24,7 +24,8 @@
       Pago ou pela loja de aplicativos. Não recebemos o número completo do seu cartão.
     </li>
     <li><strong>Discord, se você conectar:</strong> seu identificador e nome de usuário.</li>
-    <li><strong>Dados técnicos:</strong> endereço IP, registros de acesso e de erros.</li>
+    <li><strong>Dados técnicos:</strong> endereço IP, registros de acesso e de erros,
+      e o que uma IA conectada gravou nos últimos 90 dias.</li>
   </ul>
   <p>
     O aplicativo só usa a câmera e as fotos quando você escolhe anexar uma imagem.
@@ -51,8 +52,16 @@
     <li><strong>Mercado Pago:</strong> pagamentos feitos no site.</li>
     <li><strong>Google Play, App Store e RevenueCat:</strong> assinaturas feitas no aplicativo.</li>
     <li>
-      <strong>OpenAI:</strong> análises por inteligência artificial. Enviamos resumos dos resultados
-      das operações, sem seu nome, e-mail ou imagens.
+      <strong>Claude (Anthropic) ou ChatGPT (OpenAI), se você conectar:</strong> a IA que você
+      autorizar recebe os dados que consultar para responder a você, como operações, anotações,
+      saldo, plano e primeiro nome. Ela também pode registrar e editar operações. Não enviamos
+      e-mail, CPF nem imagens. O uso desses dados segue a política do provedor e as
+      configurações da sua conta lá. Você desconecta quando quiser em
+      <a href="{% url 'mcp_connections' %}">Conectar IA</a>.
+    </li>
+    <li>
+      <strong>OpenAI:</strong> estatísticas com os dados de todos os usuários somados, sem
+      identificar ninguém.
     </li>
     <li><strong>Discord:</strong> acesso aos canais do seu plano, se você conectar sua conta.</li>
     <li><strong>Provedores de e-mail e de monitoramento de erros.</strong></li>

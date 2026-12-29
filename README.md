@@ -19,7 +19,7 @@ SaaS backend built with Django for recording trading operations, analysis with S
 ## 2️⃣ Key Features
 
 - **Structured trade journal** — Registration with market, timeframe, SMC setup, trigger, P&D, screenshots, and validations
-- **AI analysis** — Summaries and insights on the journal via OpenAI GPT-4o mini
+- **AI connector (MCP)** — Subscribers link their own Claude or ChatGPT to the journal (`mcp_server`, OAuth 2.1) to analyze, report and log trades
 - **Macro dashboard** — Automatic collection (every 5 min) of assets from Investing/TradingView via Playwright + BeautifulSoup
 - **Payments** — Basic, Premium, and Premium Plus plans with Mercado Pago (subscription and one-off payment)
 - **Discord integration** — OAuth2 and role sync by plan (daily sync via Celery Beat)

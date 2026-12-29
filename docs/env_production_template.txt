@@ -92,7 +92,7 @@ DISCORD_ROLE_PREMIUM_ID=SEU_ROLE_PREMIUM_ID
 DISCORD_ROLE_PREMIUM_PLUS_ID=SEU_ROLE_PREMIUM_PLUS_ID
 
 # --------------------------------------------
-# Análise por IA (OpenAI)
+# Análise global da equipe (OpenAI)
 # --------------------------------------------
 OPENAI_API_KEY=SUA_CHAVE_OPENAI
 OPENAI_ANALYTICS_MODEL=gpt-4o-mini

@@ -1,12 +1,12 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from .views import (
     AdvancedDashboardView,
-    AnalyticsIAStatusView,
-    AnalyticsIAView,
     DashboardView,
     GlobalAnalyticsIAView,
     GlobalDashboardView,
+    StatisticsView,
     TradeCreateView,
     TradeDeleteView,
     TradeScreenshotView,
@@ -18,12 +18,9 @@ app_name = "trades"
 urlpatterns = [
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("dashboard/avancado/", AdvancedDashboardView.as_view(), name="dashboard_advanced"),
-    path("dashboard/avancado/analise-ia/", AnalyticsIAView.as_view(), name="analytics_ia"),
-    path(
-        "dashboard/avancado/analise-ia/status/",
-        AnalyticsIAStatusView.as_view(),
-        name="analytics_ia_status",
-    ),
+    path("dashboard/avancado/estatisticas/", StatisticsView.as_view(), name="statistics"),
+    # Endereço antigo da análise por GPT, que virou o conector.
+    path("dashboard/avancado/analise-ia/", RedirectView.as_view(pattern_name="mcp_connections")),
     path("dashboard/global/", GlobalDashboardView.as_view(), name="dashboard_global"),
     path(
         "dashboard/global/analise-ia/", GlobalAnalyticsIAView.as_view(), name="analytics_ia_global"
