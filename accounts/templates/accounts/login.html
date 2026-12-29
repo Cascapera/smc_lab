@@ -2,7 +2,7 @@
 
 {% block content %}
 <h1>Entrar</h1>
-<form method="post" novalidate>
+<form method="post" id="login-form" novalidate>
     {% csrf_token %}
     {{ form.non_field_errors }}
     <p>
@@ -22,4 +22,19 @@
 </form>
 <p><a href="{% url 'accounts:password_reset' %}">Esqueci minha senha</a></p>
 <p>Ainda não tem conta? <a href="{% url 'accounts:register' %}">Cadastre-se</a></p>
+<script>
+    // Um toque duplo mandaria o formulário de novo, já com o token vencido.
+    (function () {
+        const botao = document.querySelector("#login-form button[type=submit]");
+        document.getElementById("login-form").addEventListener("submit", function () {
+            botao.disabled = true;
+            botao.textContent = "Entrando…";
+        });
+        // Voltar no navegador pode restaurar a página com o botão ainda travado.
+        window.addEventListener("pageshow", function () {
+            botao.disabled = false;
+            botao.textContent = "Entrar";
+        });
+    })();
+</script>
 {% endblock %}
