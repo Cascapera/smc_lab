@@ -26,6 +26,7 @@
     </div>
   </div>
 
+  {% if not sem_ativos %}
   <div class="tickers-card smc-card">
     <div class="ticker-box">
       <h3>EWZ <span class="ticker-periodo">{{ termometro.ativos }}</span></h3>
@@ -36,4 +37,5 @@
       <div class="ticker-value" data-ativo="DXY">--</div>
     </div>
   </div>
+  {% endif %}
 </section>
