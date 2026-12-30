@@ -1335,6 +1335,9 @@ class ReplayTest(TestCase):
     def test_so_premium_acessa(self):
         pagina = reverse("macro:replay")
         self.assertContains(self.client.get(pagina), "data-inicio")
+        for velocidade in (1, 2, 5, 10):
+            self.assertContains(self.client.get(pagina), f'data-velocidade="{velocidade}"', count=1)
+        self.assertContains(self.client.get(pagina), 'data-velocidade="', count=4)
         self.assertNotContains(self.client.get(pagina), 'ticker-box"')
         self.assertNotContains(self.client.get(reverse("macro:painel")), 'botao-replay-selo"')
 
