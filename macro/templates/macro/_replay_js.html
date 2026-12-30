@@ -19,7 +19,7 @@
     let avisoDoServidor = "";
     const desenhado = {};
 
-    Chart.defaults.animation = false; // no 60x o gráfico piscaria a cada passo
+    Chart.defaults.animation = false; // acelerado, o gráfico piscaria a cada passo
 
     const relogio = () =>
       Math.min(base + (tocando ? (performance.now() - marco) * velocidade : 0), limite());
