@@ -1080,22 +1080,24 @@ class HorizontesTest(TestCase):
             self.assertEqual(dados["flow"], [])
             self.assertEqual(dados["tickers"], {"EWZ": None})
 
-    def test_60min_usa_a_media_da_hora_e_ignora_a_hora_aberta(self):
+    def test_60min_usa_a_ultima_leitura_da_hora_e_ignora_a_hora_aberta(self):
         self.score(_brt(2026, 12, 10, 13, 0), 4, 0.1)
         self.score(_brt(2026, 12, 10, 13, 30), 8, 0.3)
         self.score(_brt(2026, 12, 10, 14, 5), -20, -9)
         dados = self.montar(SESSENTA_MIN, _brt(2026, 12, 10, 14, 10))
-        self.assertEqual(dados["score"], 6)
+        self.assertEqual(dados["score"], 8)
         self.assertEqual(len(dados["flow"]), 1)
-        self.assertAlmostEqual(dados["flow"][0]["variation_sum"], 0.2)
+        self.assertEqual(dados["flow"][0]["variation_sum"], 0.3)
 
-    def test_60min_ponteiro_com_14_horas_e_fluxo_com_40(self):
+    def test_60min_ponteiro_na_ultima_hora_e_fluxo_com_40(self):
         horas = [_brt(2026, 12, dia, h) for dia in (1, 2, 3, 4, 7, 8, 9, 10) for h in range(12, 18)]
         for n, hora in enumerate(reversed(horas), start=1):
             for minuto in range(0, 60, 5):
-                self.score(hora + timedelta(minutes=minuto), n, n)
+                # Só a leitura das :55 vale; as outras denunciariam uma média.
+                valor = n if minuto == 55 else 99
+                self.score(hora + timedelta(minutes=minuto), valor, valor)
         dados = self.montar(SESSENTA_MIN, _brt(2026, 12, 10, 18))
-        self.assertEqual(dados["score"], 7.5)  # média de 1 a 14
+        self.assertEqual(dados["score"], 1)
         self.assertEqual([p["variation_sum"] for p in dados["flow"]], list(range(40, 0, -1)))
 
     def test_60min_ignora_after_hours_madrugada_e_domingo(self):
@@ -1105,7 +1107,7 @@ class HorizontesTest(TestCase):
         self.score(_brt(2026, 12, 7, 9, 0), 20)
         self.score(_brt(2026, 12, 7, 12, 0), 4)
         dados = self.montar(SESSENTA_MIN, _brt(2026, 12, 7, 20))
-        self.assertEqual(dados["score"], 3)
+        self.assertEqual(dados["score"], 4)
         self.assertEqual(len(dados["flow"]), 2)
 
     def test_60min_ignora_feriado_e_depois_do_meio_pregao(self):
@@ -1136,7 +1138,7 @@ class HorizontesTest(TestCase):
         self.score(_brt(2026, 12, 10, 14), -9)
         self.assertEqual(self.montar(DIARIO, _brt(2026, 12, 10, 14, 5))["score"], 9)
 
-    def test_diario_ponteiro_com_5_pregoes_e_fluxo_com_40(self):
+    def test_diario_ponteiro_no_ultimo_pregao_e_fluxo_com_40(self):
         dias = []
         dia = date(2026, 10, 1)
         while dia <= date(2026, 12, 10):
@@ -1148,7 +1150,7 @@ class HorizontesTest(TestCase):
             ny = ZoneInfo("America/New_York")
             self.score(datetime(dia.year, dia.month, dia.day, hora, 55, tzinfo=ny), n, n)
         dados = self.montar(DIARIO, _brt(2026, 12, 10, 20))
-        self.assertEqual(dados["score"], 3)  # média de 1 a 5
+        self.assertEqual(dados["score"], 1)
         self.assertEqual([p["variation_sum"] for p in dados["flow"]], list(range(40, 0, -1)))
 
     def test_feriado_e_meio_pregao(self):
@@ -1157,7 +1159,7 @@ class HorizontesTest(TestCase):
         self.score(_brt(2026, 11, 27, 14, 55), 3)  # fecha às 13h de NY
         self.score(_brt(2026, 11, 27, 17, 55), 20)
         dados = self.montar(DIARIO, _brt(2026, 11, 27, 20))
-        self.assertEqual(dados["score"], 2)
+        self.assertEqual(dados["score"], 3)
         self.assertEqual(len(dados["flow"]), 2)
 
     def test_ativo_acumula_os_pregoes_e_ignora_fallback(self):

@@ -21,12 +21,12 @@ TERMOMETROS = {
     },
     SESSENTA_MIN: {
         "titulo": "Swing · 60 min",
-        "resumo": "Média das últimas 14 horas de pregão em NY. O fluxo mostra as últimas 40 horas.",
+        "resumo": "Última leitura da última hora fechada do pregão de NY. O fluxo mostra as últimas 40.",
         "ativos": "últimos 5 pregões",
     },
     DIARIO: {
         "titulo": "Position · Diário",
-        "resumo": "Média do fechamento dos últimos 5 pregões de NY. O fluxo mostra os últimos 40.",
+        "resumo": "Última leitura do último pregão de NY encerrado. O fluxo mostra os últimos 40.",
         "ativos": "últimos 20 pregões",
     },
 }

@@ -4,9 +4,9 @@ Termômetros de 60 minutos (swing) e diário (position).
 Nada é coletado aqui: os dois saem do que a coleta de 5 minutos já gravou em
 `MacroScore` e, para EWZ e DXY, em `MacroVariation`.
 
-Cada leitura guarda a variação DO DIA dos ativos, que recomeça a cada pregão.
-Por isso a última leitura da hora seria quase igual ao termômetro de 5 minutos;
-o que diferencia os tempos é a média de uma janela do tamanho da operação.
+Cada ponto é a última leitura válida da hora (ou do pregão) já encerrada, e o
+ponteiro fica no último ponto. Não há média, de propósito: ela esconderia as
+distorções, que para o operador são informação.
 
 Só entram leituras do pregão regular de NY. Fora dele a coleta não falha, mas
 metade dos ativos passa a mostrar o after-hours: nos 216 pregões medidos até
@@ -21,7 +21,6 @@ from collections.abc import Iterator
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache, reduce
 from operator import or_
-from statistics import fmean
 from zoneinfo import ZoneInfo
 
 from django.db.models import Q
@@ -33,8 +32,6 @@ SESSENTA_MIN = "60min"
 DIARIO = "diario"
 
 PONTOS_DO_FLUXO = 40  # o mesmo do termômetro de 5 minutos
-HORAS_DO_PONTEIRO = 14  # dois pregões: cada um ocupa 7 horas cheias ou parciais
-PREGOES_DO_PONTEIRO = 5
 PREGOES_DOS_ATIVOS = {SESSENTA_MIN: 5, DIARIO: 20}
 
 # 40 horas são quase 6 pregões de 7 horas; o meio pregão ocupa só 4.
@@ -184,33 +181,30 @@ def _acumulado(ativo_id: int, quantos: int, janelas, antes_de: datetime) -> dict
     return {"variation_decimal": fator - 1, "sessions": len(fechamentos)}
 
 
-def _pontos_por_hora(hora_atual: datetime) -> list[tuple[datetime, float, float]]:
-    """(hora, média da pontuação, média da soma) das últimas horas de pregão já fechadas."""
-    horas = max(HORAS_DO_PONTEIRO, PONTOS_DO_FLUXO)
+def _pontos_por_hora(hora_atual: datetime) -> list[tuple[datetime, int, float]]:
+    """(hora, pontuação, soma) na última leitura das últimas horas de pregão já fechadas."""
     janelas = _janelas(hora_atual, PREGOES_PARA_AS_HORAS, so_fechados=False)
-    linhas = MacroScore.objects.filter(
-        _filtro(janelas), measurement_time__lt=hora_atual
-    ).values_list("measurement_time", "total_score", "variation_sum")
-    por_hora: dict[datetime, list] = {}
-    for momento, pontuacao, soma in linhas:
-        hora = momento.replace(minute=0, second=0, microsecond=0)
-        por_hora.setdefault(hora, []).append((pontuacao, soma))
-    return [
-        (hora, fmean(p for p, _ in por_hora[hora]), fmean(s for _, s in por_hora[hora]))
-        for hora in sorted(por_hora)[-horas:]
-    ]
+    linhas = (
+        MacroScore.objects.filter(_filtro(janelas), measurement_time__lt=hora_atual)
+        .order_by("measurement_time")
+        .values_list("measurement_time", "total_score", "variation_sum")
+    )
+    por_hora = {
+        momento.replace(minute=0, second=0, microsecond=0): (pontuacao, soma)
+        for momento, pontuacao, soma in linhas
+    }
+    return [(hora, *por_hora[hora]) for hora in sorted(por_hora)[-PONTOS_DO_FLUXO:]]
 
 
 def _pontos_por_pregao(agora: datetime) -> list[tuple[datetime, int, float]]:
     """(horário, pontuação, soma) no fechamento dos últimos pregões encerrados."""
-    quantos = max(PREGOES_DO_PONTEIRO, PONTOS_DO_FLUXO)
-    janelas = _janelas(agora, quantos, so_fechados=True)
+    janelas = _janelas(agora, PONTOS_DO_FLUXO, so_fechados=True)
     linhas = (
         MacroScore.objects.filter(_filtro(_so_o_fim(janelas, agora)))
         .order_by("measurement_time")
         .values_list("measurement_time", "total_score", "variation_sum")
     )
-    return _ultima_por_pregao(linhas, janelas)[-quantos:]
+    return _ultima_por_pregao(linhas, janelas)[-PONTOS_DO_FLUXO:]
 
 
 def montar_horizonte(tempo: str, ativos: dict[str, int], agora: datetime | None = None) -> dict:
@@ -225,21 +219,18 @@ def montar_horizonte(tempo: str, ativos: dict[str, int], agora: datetime | None 
     if tempo == SESSENTA_MIN:
         limite = agora.replace(minute=0, second=0, microsecond=0)
         pontos = _pontos_por_hora(limite)
-        do_ponteiro = pontos[-HORAS_DO_PONTEIRO:]
         # O pregão em andamento entra: este tempo anda de hora em hora.
         janelas = _janelas(limite, quantos, so_fechados=False)
     else:
         limite = agora
         pontos = _pontos_por_pregao(agora)
-        do_ponteiro = pontos[-PREGOES_DO_PONTEIRO:]
         janelas = _janelas(agora, quantos, so_fechados=True)
 
     return {
         "timeframe": tempo,
-        "score": round(fmean(p[1] for p in do_ponteiro), 2) if do_ponteiro else None,
+        "score": pontos[-1][1] if pontos else None,
         "flow": [
-            {"measurement_time": momento, "variation_sum": soma}
-            for momento, _, soma in pontos[-PONTOS_DO_FLUXO:]
+            {"measurement_time": momento, "variation_sum": soma} for momento, _, soma in pontos
         ],
         "tickers": {
             rotulo: _acumulado(ativo_id, quantos, janelas, limite)
