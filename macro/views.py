@@ -1,5 +1,7 @@
+from django.contrib import messages
 from django.core.cache import cache
 from django.http import Http404, JsonResponse
+from django.shortcuts import redirect
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET
@@ -9,6 +11,7 @@ from accounts.mixins import PlanRequiredMixin, plan_required_api
 from accounts.models import Plan
 from macro.models import MacroAsset, MacroScore, MacroVariation
 from macro.services.horizontes import DIARIO, SESSENTA_MIN, montar_horizonte
+from macro.services.replay import limites_do_replay, montar_replay
 
 INTRADAY = "5min"
 
@@ -217,12 +220,52 @@ def horizonte(request, tempo):
     return JsonResponse(dados)
 
 
+@require_GET
+@plan_required_api(Plan.PREMIUM)
+def replay_dados(request):
+    """Os termômetros como estavam em `?em=`, no horário de Brasília."""
+    try:
+        em = parse_datetime(request.GET.get("em", ""))
+        if em is not None and timezone.is_naive(em):
+            em = timezone.make_aware(em)
+    except (ValueError, OverflowError):
+        em = None
+    # A folga nas pontas evita estourar o `datetime` nas contas com pregões.
+    if em is None or not 2000 <= em.year <= 9000:
+        return JsonResponse({"detail": "Data ou hora inválida."}, status=400)
+    return JsonResponse(montar_replay(em))
+
+
 class SMCDashboardView(PlanRequiredMixin, TemplateView):
     """Página dedicada do Painel SMC (restrita a Basic/Premium)."""
 
     template_name = "macro/painel_smc.html"
     required_plan = Plan.BASIC
     extra_context = {"termometros": TERMOMETROS}
+
+    def get_context_data(self, **kwargs):
+        tem_replay = self.request.user.profile.has_plan_at_least(ReplayView.required_plan)
+        return super().get_context_data(tem_replay=tem_replay, **kwargs)
+
+
+class ReplayView(PlanRequiredMixin, TemplateView):
+    """Replay dos termômetros em um dia passado (restrito a Premium)."""
+
+    template_name = "macro/replay.html"
+    required_plan = Plan.PREMIUM
+
+    def handle_no_permission(self):
+        if not self.request.user.is_authenticated:
+            return super().handle_no_permission()
+        messages.warning(
+            self.request, "O Replay do Painel SMC está disponível nos planos Premium e Premium+."
+        )
+        return redirect("payments:plans")
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            termometros=TERMOMETROS, limites=limites_do_replay(), **kwargs
+        )
 
 
 class SMCDashboardDemoView(PlanRequiredMixin, TemplateView):

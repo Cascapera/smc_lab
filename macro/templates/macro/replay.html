@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}Replay | Painel SMC{% endblock %}
+
+{% block content %}
+{% include "macro/_termometro_css.html" %}
+<style>
+  .replay-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .replay-topo h1 { margin: 0; }
+  .replay-topo a { color: #93c5fd; text-decoration: none; white-space: nowrap; }
+  .replay-barra {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    margin: 20px 0 12px;
+    padding: 14px 16px;
+    background: #111;
+    border: 1px solid #f3cd47;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .55);
+  }
+  .replay-relogio { flex: 1 1 220px; }
+  .replay-selo {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f3cd47;
+    color: #0a0a0a;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+  .replay-hora { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .replay-dia { color: #b0b0b0; font-size: 14px; }
+  .replay-grupo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .replay-barra button, .replay-barra input {
+    box-sizing: border-box;
+    width: auto;
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #0f0f0f;
+    color: #f1f5f9;
+    font: inherit;
+    font-size: 14px;
+    color-scheme: dark;
+  }
+  .replay-barra button { cursor: pointer; }
+  .replay-barra button:hover { border-color: #f3cd47; }
+  .replay-barra button:disabled { opacity: .45; cursor: default; }
+  .replay-barra button[aria-pressed="true"] { border-color: #f3cd47; color: #f3cd47; }
+  .replay-barra .replay-play { min-width: 104px; background: #f3cd47; border-color: #f3cd47; color: #0a0a0a; font-weight: 700; }
+  .replay-aviso { min-height: 20px; margin: 0 0 16px; color: #f3cd47; font-size: 14px; }
+  @media (max-width: 640px) {
+    .replay-barra { position: static; }
+  }
+</style>
+
+<section class="container" style="padding: 28px 0;">
+  <div class="replay-topo">
+    <h1>Replay do Painel SMC</h1>
+    <a href="{% url 'macro:painel' %}">Voltar ao vivo</a>
+  </div>
+  <p style="margin: 4px 0 0; color: #b0b0b0;">
+    Escolha o dia e a hora, no horário de Brasília, e dê play: os termômetros andam como andaram naquele dia.
+  </p>
+
+  <div class="replay-barra" id="replay" data-url="{% url 'macro:replay_dados' %}"
+       data-minimo="{{ limites.minimo }}" data-agora="{{ limites.agora }}" data-inicio="{{ limites.inicio }}">
+    <div class="replay-relogio">
+      <span class="replay-selo">REPLAY</span>
+      <div class="replay-hora" id="replay-hora">--:--:--</div>
+      <div class="replay-dia" id="replay-dia"></div>
+    </div>
+    <div class="replay-grupo">
+      <input type="date" id="replay-data" aria-label="Dia">
+      <input type="time" id="replay-horario" aria-label="Hora de Brasília">
+      <button type="button" id="replay-ir">Ir</button>
+    </div>
+    <div class="replay-grupo">
+      <button type="button" data-pular="-5" aria-label="Voltar 5 minutos">-5 min</button>
+      <button type="button" class="replay-play" id="replay-play">Play</button>
+      <button type="button" data-pular="5" aria-label="Avançar 5 minutos">+5 min</button>
+    </div>
+    <div class="replay-grupo" role="group" aria-label="Velocidade">
+      <button type="button" data-velocidade="1" aria-pressed="true">Tempo real</button>
+      <button type="button" data-velocidade="10" aria-pressed="false">10x</button>
+      <button type="button" data-velocidade="60" aria-pressed="false">60x</button>
+    </div>
+  </div>
+  <p class="replay-aviso" id="replay-aviso" role="status"></p>
+
+  {% for tempo, termometro in termometros.items %}
+  {% include "macro/_termometro_bloco.html" with sem_ativos=True %}
+  {% endfor %}
+</section>
+
+{% include "macro/_termometro_js.html" %}
+{% include "macro/_replay_js.html" %}
+{% endblock %}

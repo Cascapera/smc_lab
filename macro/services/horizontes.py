@@ -98,11 +98,15 @@ def _meio_pregao(dia: date) -> bool:
     ) + timedelta(days=1)
 
 
+def dia_de_pregao(dia: date) -> bool:
+    return dia.weekday() < 5 and dia not in feriados_ny(dia.year)
+
+
 def _pregoes(agora: datetime) -> Iterator[tuple[datetime, datetime]]:
     """(abertura, última leitura) dos pregões já abertos, do mais novo ao mais antigo."""
     dia = agora.astimezone(NOVA_YORK).date()
     while True:
-        if dia.weekday() < 5 and dia not in feriados_ny(dia.year):
+        if dia_de_pregao(dia):
             fim = ULTIMA_LEITURA_MEIO_PREGAO if _meio_pregao(dia) else ULTIMA_LEITURA
             abertura = datetime.combine(dia, ABERTURA, NOVA_YORK)
             if abertura < agora:
@@ -119,6 +123,11 @@ def _janelas(agora: datetime, quantos: int, so_fechados: bool) -> list[tuple[dat
         if len(janelas) == quantos + FOLGA_DE_PREGOES:
             return janelas
     return janelas
+
+
+def abertura_do_ultimo_pregao(agora: datetime) -> datetime:
+    """Abertura do pregão encerrado mais recente."""
+    return _janelas(agora, 1, so_fechados=True)[0][0]
 
 
 def _ultima_por_pregao(linhas, janelas) -> list[tuple]:
@@ -181,11 +190,11 @@ def _acumulado(ativo_id: int, quantos: int, janelas, antes_de: datetime) -> dict
     return {"variation_decimal": fator - 1, "sessions": len(fechamentos)}
 
 
-def _pontos_por_hora(hora_atual: datetime) -> list[tuple[datetime, int, float]]:
+def _pontos_por_hora(medicoes, hora_atual: datetime) -> list[tuple[datetime, int, float]]:
     """(hora, pontuação, soma) na última leitura das últimas horas de pregão já fechadas."""
     janelas = _janelas(hora_atual, PREGOES_PARA_AS_HORAS, so_fechados=False)
     linhas = (
-        MacroScore.objects.filter(_filtro(janelas), measurement_time__lt=hora_atual)
+        medicoes.filter(_filtro(janelas), measurement_time__lt=hora_atual)
         .order_by("measurement_time")
         .values_list("measurement_time", "total_score", "variation_sum")
     )
@@ -196,34 +205,43 @@ def _pontos_por_hora(hora_atual: datetime) -> list[tuple[datetime, int, float]]:
     return [(hora, *por_hora[hora]) for hora in sorted(por_hora)[-PONTOS_DO_FLUXO:]]
 
 
-def _pontos_por_pregao(agora: datetime) -> list[tuple[datetime, int, float]]:
+def _pontos_por_pregao(medicoes, agora: datetime) -> list[tuple[datetime, int, float]]:
     """(horário, pontuação, soma) no fechamento dos últimos pregões encerrados."""
     janelas = _janelas(agora, PONTOS_DO_FLUXO, so_fechados=True)
     linhas = (
-        MacroScore.objects.filter(_filtro(_so_o_fim(janelas, agora)))
+        medicoes.filter(_filtro(_so_o_fim(janelas, agora)))
         .order_by("measurement_time")
         .values_list("measurement_time", "total_score", "variation_sum")
     )
     return _ultima_por_pregao(linhas, janelas)[-PONTOS_DO_FLUXO:]
 
 
-def montar_horizonte(tempo: str, ativos: dict[str, int], agora: datetime | None = None) -> dict:
+def montar_horizonte(
+    tempo: str,
+    ativos: dict[str, int],
+    agora: datetime | None = None,
+    so_gravadas: bool = False,
+) -> dict:
     """
     Ponteiro, fluxo e ativos visíveis de um dos tempos.
 
     `ativos` é {rótulo: id} e vem de quem chama, que é quem sabe quais ativos o
-    assinante pode ver.
+    assinante pode ver. `so_gravadas` é para o replay: descarta a medição que em
+    `agora` ainda não estava no banco.
     """
     agora = agora or timezone.now()
+    medicoes = MacroScore.objects.all()
+    if so_gravadas:
+        medicoes = medicoes.filter(created_at__lte=agora)
     quantos = PREGOES_DOS_ATIVOS[tempo]
     if tempo == SESSENTA_MIN:
         limite = agora.replace(minute=0, second=0, microsecond=0)
-        pontos = _pontos_por_hora(limite)
+        pontos = _pontos_por_hora(medicoes, limite)
         # O pregão em andamento entra: este tempo anda de hora em hora.
         janelas = _janelas(limite, quantos, so_fechados=False)
     else:
         limite = agora
-        pontos = _pontos_por_pregao(agora)
+        pontos = _pontos_por_pregao(medicoes, agora)
         janelas = _janelas(agora, quantos, so_fechados=True)
 
     return {

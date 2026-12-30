@@ -1,0 +1,53 @@
+<script>
+  async function updateIntraday(bloco) {
+    const [scores, variations] = await Promise.all([
+      fetchJson("/macro/scores/?limit=40"),
+      fetchJson("/macro/variations/?limit=200"),
+    ]);
+    if (scores) {
+      const latest = scores.results[0];
+      updateGauge(bloco, latest ? latest.total_score : 0);
+      drawFlow(bloco, [...scores.results].reverse());
+    }
+    if (variations) {
+      const findTicker = (keys) => {
+        const v = variations.results.find((item) =>
+          keys.some((k) => (item.asset || "").toLowerCase().includes(k))
+        );
+        if (!v) return "--";
+        return v.variation_text || (v.variation_decimal != null ? formatPercent(v.variation_decimal) : "--");
+      };
+      setTicker(bloco, "EWZ", findTicker(["ewz", "msci brazil"]));
+      setTicker(bloco, "DXY", findTicker(["dxy", "dollar index", "índice dólar", "indice dolar"]));
+    }
+  }
+
+  async function updateHorizonte(bloco) {
+    const dados = await fetchJson(`/macro/horizonte/${bloco.dataset.tempo}/`);
+    if (!dados) return;
+    updateGauge(bloco, dados.score);
+    drawFlow(bloco, dados.flow);
+    for (const ativo of ["EWZ", "DXY"]) {
+      const ticker = dados.tickers[ativo];
+      setTicker(bloco, ativo, ticker ? formatPercent(ticker.variation_decimal) : "--");
+      if (ticker) {
+        const n = ticker.sessions;
+        bloco.querySelector(`[data-ativo="${ativo}"]`).closest(".ticker-box")
+          .querySelector(".ticker-periodo").textContent = n === 1 ? "último pregão" : `últimos ${n} pregões`;
+      }
+    }
+  }
+
+  function updatePanel() {
+    return Promise.all(
+      [...document.querySelectorAll(".smc-bloco")].map((bloco) =>
+        bloco.dataset.tempo === "5min" ? updateIntraday(bloco) : updateHorizonte(bloco)
+      )
+    );
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    updateTimer = setInterval(updatePanel, 60000); // auto-refresh a cada 60s
+    updatePanel();
+  });
+</script>

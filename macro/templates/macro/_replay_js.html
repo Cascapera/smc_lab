@@ -1,0 +1,117 @@
+<script>
+  // O relógio trabalha com o horário de Brasília "como se fosse UTC": assim o
+  // fuso do computador do aluno não entra em nenhuma conta.
+  document.addEventListener("DOMContentLoaded", () => {
+    const el = (id) => document.getElementById(id);
+    const { url, minimo, agora, inicio } = el("replay").dataset;
+    const ler = (texto) => Date.parse(`${texto}Z`);
+    const escrever = (ms) => new Date(ms).toISOString().slice(0, 19);
+    const abertaEm = performance.now();
+    const limite = () => ler(agora) + performance.now() - abertaEm;
+
+    let velocidade = 1;
+    let tocando = false;
+    let base = ler(inicio); // hora do replay em `marco`
+    let marco = performance.now();
+    let proxima = null; // null: consultar já
+    let pedido = 0;
+    let buscando = false;
+    let avisoDoServidor = "";
+    const desenhado = {};
+
+    Chart.defaults.animation = false; // no 60x o gráfico piscaria a cada passo
+
+    const relogio = () =>
+      Math.min(base + (tocando ? (performance.now() - marco) * velocidade : 0), limite());
+
+    function fixar(ms) {
+      base = Math.max(ler(minimo), Math.min(ms, limite()));
+      marco = performance.now();
+    }
+
+    function tocar(sim) {
+      fixar(relogio());
+      tocando = sim;
+      el("replay-play").textContent = sim ? "Pausar" : "Play";
+    }
+
+    function irPara(ms) {
+      fixar(ms);
+      proxima = null;
+      pedido += 1; // a resposta que estiver a caminho é de outro horário
+      buscando = false;
+      el("replay-data").value = escrever(base).slice(0, 10);
+      el("replay-horario").value = escrever(base).slice(11, 16);
+      passo();
+    }
+
+    function mostrar(dados) {
+      avisoDoServidor = dados.aviso;
+      document.querySelectorAll(".smc-bloco").forEach((bloco) => {
+        const termometro = dados.termometros[bloco.dataset.tempo];
+        const versao = JSON.stringify(termometro);
+        if (desenhado[bloco.dataset.tempo] === versao) return;
+        desenhado[bloco.dataset.tempo] = versao;
+        updateGauge(bloco, termometro.score);
+        drawFlow(bloco, termometro.flow);
+      });
+    }
+
+    async function buscar(ms) {
+      const meu = ++pedido;
+      buscando = true;
+      const dados = await fetchJson(`${url}?em=${escrever(ms)}`);
+      if (meu !== pedido) return;
+      if (dados) {
+        mostrar(dados);
+        proxima = ler(dados.proxima);
+      } else {
+        avisoDoServidor = "Não foi possível carregar. Tentando de novo.";
+        await new Promise((ok) => setTimeout(ok, 3000));
+        if (meu !== pedido) return;
+        proxima = null;
+      }
+      buscando = false;
+    }
+
+    function passo() {
+      const hora = relogio();
+      const noPresente = hora >= limite();
+      if (noPresente && tocando && velocidade > 1) tocar(false);
+      el("replay-hora").textContent = escrever(hora).slice(11);
+      el("replay-dia").textContent = new Date(hora).toLocaleDateString("pt-BR", {
+        timeZone: "UTC", weekday: "long", day: "2-digit", month: "long", year: "numeric",
+      });
+      const aviso = noPresente ? "O replay chegou ao momento atual." : avisoDoServidor;
+      if (el("replay-aviso").textContent !== aviso) el("replay-aviso").textContent = aviso;
+      if (!buscando && (proxima === null || hora >= proxima)) buscar(hora);
+    }
+
+    el("replay-ir").addEventListener("click", () => {
+      const ms = ler(`${el("replay-data").value}T${el("replay-horario").value.slice(0, 5)}:00`);
+      if (!Number.isNaN(ms)) irPara(ms);
+    });
+    el("replay-play").addEventListener("click", () => {
+      tocar(!tocando);
+      passo();
+    });
+    document.querySelectorAll("[data-pular]").forEach((botao) =>
+      botao.addEventListener("click", () => irPara(relogio() + Number(botao.dataset.pular) * 60000))
+    );
+    document.querySelectorAll("[data-velocidade]").forEach((botao) =>
+      botao.addEventListener("click", () => {
+        fixar(relogio());
+        velocidade = Number(botao.dataset.velocidade);
+        document.querySelectorAll("[data-velocidade]").forEach((outro) =>
+          outro.setAttribute("aria-pressed", String(outro === botao))
+        );
+      })
+    );
+
+    el("replay-data").min = minimo.slice(0, 10);
+    el("replay-data").max = agora.slice(0, 10);
+    // `updateTimer` é o que `stopUpdates` para quando a sessão acaba.
+    updateTimer = setInterval(passo, 250);
+    irPara(ler(inicio));
+  });
+</script>
