@@ -1,4 +1,5 @@
-from django.http import JsonResponse
+from django.core.cache import cache
+from django.http import Http404, JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET
@@ -7,6 +8,31 @@ from django.views.generic import TemplateView
 from accounts.mixins import PlanRequiredMixin, plan_required_api
 from accounts.models import Plan
 from macro.models import MacroAsset, MacroScore, MacroVariation
+from macro.services.horizontes import DIARIO, SESSENTA_MIN, montar_horizonte
+
+INTRADAY = "5min"
+
+# Os termômetros do painel, na ordem em que aparecem na página.
+TERMOMETROS = {
+    INTRADAY: {
+        "titulo": "Intraday · 5 min",
+        "resumo": "Última leitura. O fluxo mostra as últimas 40 marcações de 5 minutos.",
+        "ativos": "no dia",
+    },
+    SESSENTA_MIN: {
+        "titulo": "Swing · 60 min",
+        "resumo": "Média das últimas 14 horas de pregão em NY. O fluxo mostra as últimas 40 horas.",
+        "ativos": "últimos 5 pregões",
+    },
+    DIARIO: {
+        "titulo": "Position · Diário",
+        "resumo": "Média do fechamento dos últimos 5 pregões de NY. O fluxo mostra os últimos 40.",
+        "ativos": "últimos 20 pregões",
+    },
+}
+
+# Cada aba aberta consulta uma vez por minuto; o cálculo é igual para todas.
+HORIZONTE_CACHE_SEGUNDOS = 120
 
 # Únicos ativos que o assinante pode ver, com os nomes pelos quais o painel os
 # encontra. Os demais formam a pontuação e são segredo do negócio: não podem sair
@@ -167,11 +193,36 @@ def latest_variations(request):
     return JsonResponse({"results": data})
 
 
+def _ids_visiveis() -> dict[str, int]:
+    """{rótulo: id} dos ativos que o assinante pode ver."""
+    ids: dict[str, int] = {}
+    for ativo in MacroAsset.objects.filter(active=True).order_by("pk"):
+        rotulo = rotulo_visivel(ativo.name)
+        if rotulo:
+            ids.setdefault(rotulo, ativo.pk)
+    return ids
+
+
+@require_GET
+@plan_required_api(Plan.BASIC)
+def horizonte(request, tempo):
+    """Termômetro de 60 minutos ou diário, montado com o que a coleta já gravou."""
+    if tempo not in (SESSENTA_MIN, DIARIO):
+        return JsonResponse({"detail": "Tempo desconhecido."}, status=404)
+    chave = f"macro:horizonte:{tempo}"
+    dados = cache.get(chave)
+    if dados is None:
+        dados = montar_horizonte(tempo, _ids_visiveis())
+        cache.set(chave, dados, HORIZONTE_CACHE_SEGUNDOS)
+    return JsonResponse(dados)
+
+
 class SMCDashboardView(PlanRequiredMixin, TemplateView):
     """Página dedicada do Painel SMC (restrita a Basic/Premium)."""
 
     template_name = "macro/painel_smc.html"
     required_plan = Plan.BASIC
+    extra_context = {"termometros": TERMOMETROS}
 
 
 class SMCDashboardDemoView(PlanRequiredMixin, TemplateView):
@@ -182,7 +233,15 @@ class SMCDashboardDemoView(PlanRequiredMixin, TemplateView):
 
 
 class SMCCleanView(PlanRequiredMixin, TemplateView):
-    """Versão limpa do Painel SMC sem topo/menu (restrita a Basic/Premium)."""
+    """Um termômetro só, sem topo/menu (restrita a Basic/Premium)."""
 
     template_name = "macro/painel_smc_clean.html"
     required_plan = Plan.BASIC
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        tempo = self.kwargs.get("tempo", INTRADAY)
+        if tempo not in TERMOMETROS:
+            raise Http404("Termômetro desconhecido.")
+        context["termometros"] = {tempo: TERMOMETROS[tempo]}
+        return context

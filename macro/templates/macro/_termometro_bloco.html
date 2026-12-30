@@ -1,0 +1,39 @@
+<section class="smc-bloco" data-tempo="{{ tempo }}">
+  <div class="smc-bloco-topo">
+    <h2>{{ termometro.titulo }}</h2>
+    {% if link_separado %}
+    <a href="{% url 'macro:painel_clean_tempo' tempo %}" target="_blank" rel="noopener" aria-label="Abrir {{ termometro.titulo }} separado">Abrir separado</a>
+    {% endif %}
+  </div>
+  <p class="smc-bloco-resumo">{{ termometro.resumo }}</p>
+
+  <div class="smc-grid">
+    <div class="smc-card flow-card">
+      <div>
+        <div class="gauge-shell" style="margin-top: 20px;">
+          <div class="gauge-arc"></div>
+          <div class="gauge-needle"></div>
+          <div class="gauge-mask"></div>
+          <div class="gauge-pin"></div>
+        </div>
+        <div style="text-align:center; margin-top:8px; font-weight:700;">Termômetro</div>
+      </div>
+      <div class="flow-chart-box">
+        <canvas class="smc-flow" style="width:100%; height:180px; display:block;"></canvas>
+        <div class="flow-watermark">Fluxo do Dinheiro</div>
+        <div style="text-align:center; margin-top:8px; font-weight:700;">Fluxo do Dinheiro</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tickers-card smc-card">
+    <div class="ticker-box">
+      <h3>EWZ <span class="ticker-periodo">{{ termometro.ativos }}</span></h3>
+      <div class="ticker-value" data-ativo="EWZ">--</div>
+    </div>
+    <div class="ticker-box">
+      <h3>DXY <span class="ticker-periodo">{{ termometro.ativos }}</span></h3>
+      <div class="ticker-value" data-ativo="DXY">--</div>
+    </div>
+  </div>
+</section>

@@ -2,11 +2,12 @@
 Testes do app macro - utils, parsers, collector e views.
 """
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.cache import cache
@@ -24,6 +25,7 @@ from .services.collector import (
     _last_known_variations,
     execute_cycle,
 )
+from .services.horizontes import DIARIO, SESSENTA_MIN, feriados_ny, montar_horizonte
 from .services.network import _classify_playwright_error, _fetch_tradingview_playwright
 from .services.parsers import parse_investing_variation, parse_tradingview_variation
 from .services.retention import purgar_variacoes_antigas
@@ -1015,3 +1017,225 @@ class ComandoWorkerHeartbeatTest(TestCase):
         antigo = (timezone.now() - timezone.timedelta(minutes=30)).isoformat()
         cache.set(HEARTBEAT_KEY, antigo, 3600)
         self.assertGreater(int(self._rodar()), 1700)
+
+
+# ---------------------------------------------------------------------------
+# Termômetros de 60 minutos e diário
+# ---------------------------------------------------------------------------
+
+BRT = ZoneInfo("America/Sao_Paulo")
+
+
+def _brt(ano, mes, dia, hora, minuto=0):
+    return datetime(ano, mes, dia, hora, minuto, tzinfo=BRT)
+
+
+class FeriadosDeNovaYorkTest(TestCase):
+    def test_calendario_de_2026(self):
+        self.assertEqual(
+            feriados_ny(2026),
+            {
+                date(2026, 1, 1),
+                date(2026, 1, 19),
+                date(2026, 2, 16),
+                date(2026, 4, 3),
+                date(2026, 5, 25),
+                date(2026, 6, 19),
+                date(2026, 7, 3),
+                date(2026, 9, 7),
+                date(2026, 11, 26),
+                date(2026, 12, 25),
+            },
+        )
+
+    def test_ano_novo_no_sabado_nao_e_antecipado(self):
+        self.assertNotIn(date(2027, 12, 31), feriados_ny(2027) | feriados_ny(2028))
+
+
+class HorizontesTest(TestCase):
+    """Quinta, 10/12/2026: NY fecha às 18h de Brasília."""
+
+    def setUp(self):
+        self.ewz = MacroAsset.objects.create(
+            name="EWZ", url="https://example.com", value_base=0.5, source_key="tradingview"
+        )
+
+    def score(self, momento, pontuacao, soma=0.0):
+        MacroScore.objects.create(
+            measurement_time=momento, total_score=pontuacao, variation_sum=soma
+        )
+
+    def variacao(self, momento, decimal, status="ok"):
+        MacroVariation.objects.create(
+            asset=self.ewz, measurement_time=momento, variation_decimal=decimal, status=status
+        )
+
+    def montar(self, tempo, agora):
+        return montar_horizonte(tempo, {"EWZ": self.ewz.pk}, agora)
+
+    def test_sem_dados(self):
+        for tempo in (SESSENTA_MIN, DIARIO):
+            dados = self.montar(tempo, _brt(2026, 12, 10, 20))
+            self.assertIsNone(dados["score"])
+            self.assertEqual(dados["flow"], [])
+            self.assertEqual(dados["tickers"], {"EWZ": None})
+
+    def test_60min_usa_a_media_da_hora_e_ignora_a_hora_aberta(self):
+        self.score(_brt(2026, 12, 10, 13, 0), 4, 0.1)
+        self.score(_brt(2026, 12, 10, 13, 30), 8, 0.3)
+        self.score(_brt(2026, 12, 10, 14, 5), -20, -9)
+        dados = self.montar(SESSENTA_MIN, _brt(2026, 12, 10, 14, 10))
+        self.assertEqual(dados["score"], 6)
+        self.assertEqual(len(dados["flow"]), 1)
+        self.assertAlmostEqual(dados["flow"][0]["variation_sum"], 0.2)
+
+    def test_60min_ponteiro_com_14_horas_e_fluxo_com_40(self):
+        horas = [_brt(2026, 12, dia, h) for dia in (1, 2, 3, 4, 7, 8, 9, 10) for h in range(12, 18)]
+        for n, hora in enumerate(reversed(horas), start=1):
+            for minuto in range(0, 60, 5):
+                self.score(hora + timedelta(minutes=minuto), n, n)
+        dados = self.montar(SESSENTA_MIN, _brt(2026, 12, 10, 18))
+        self.assertEqual(dados["score"], 7.5)  # média de 1 a 14
+        self.assertEqual([p["variation_sum"] for p in dados["flow"]], list(range(40, 0, -1)))
+
+    def test_60min_ignora_after_hours_madrugada_e_domingo(self):
+        self.score(_brt(2026, 12, 4, 17, 55), 2)
+        self.score(_brt(2026, 12, 4, 18, 0), 20)
+        self.score(_brt(2026, 12, 6, 21, 0), 20)
+        self.score(_brt(2026, 12, 7, 9, 0), 20)
+        self.score(_brt(2026, 12, 7, 12, 0), 4)
+        dados = self.montar(SESSENTA_MIN, _brt(2026, 12, 7, 20))
+        self.assertEqual(dados["score"], 3)
+        self.assertEqual(len(dados["flow"]), 2)
+
+    def test_60min_ignora_feriado_e_depois_do_meio_pregao(self):
+        self.score(_brt(2026, 11, 26, 14), 20)
+        self.score(_brt(2026, 11, 27, 14, 55), 3)
+        self.score(_brt(2026, 11, 27, 15, 0), 20)
+        self.assertEqual(self.montar(SESSENTA_MIN, _brt(2026, 11, 27, 20))["score"], 3)
+
+    def test_diario_usa_o_fechamento_e_nao_o_after_hours(self):
+        self.score(_brt(2026, 12, 10, 12), 1)
+        self.score(_brt(2026, 12, 10, 17, 55), -15, -0.4)
+        self.score(_brt(2026, 12, 10, 18, 55), 3, 0.2)
+        self.variacao(_brt(2026, 12, 10, 17, 55), -0.0327)
+        self.variacao(_brt(2026, 12, 10, 18, 55), -0.003)
+        dados = self.montar(DIARIO, _brt(2026, 12, 10, 20))
+        self.assertEqual(dados["score"], -15)
+        self.assertEqual(dados["flow"][0]["variation_sum"], -0.4)
+        self.assertAlmostEqual(dados["tickers"]["EWZ"]["variation_decimal"], -0.0327)
+
+    def test_diario_acompanha_o_horario_de_verao_de_ny(self):
+        """Em julho NY fecha às 17h de Brasília."""
+        self.score(_brt(2026, 7, 8, 16, 55), 7)
+        self.score(_brt(2026, 7, 8, 17, 55), -7)
+        self.assertEqual(self.montar(DIARIO, _brt(2026, 7, 8, 20))["score"], 7)
+
+    def test_diario_espera_o_pregao_fechar(self):
+        self.score(_brt(2026, 12, 9, 17, 55), 9)
+        self.score(_brt(2026, 12, 10, 14), -9)
+        self.assertEqual(self.montar(DIARIO, _brt(2026, 12, 10, 14, 5))["score"], 9)
+
+    def test_diario_ponteiro_com_5_pregoes_e_fluxo_com_40(self):
+        dias = []
+        dia = date(2026, 10, 1)
+        while dia <= date(2026, 12, 10):
+            if dia.weekday() < 5 and dia not in feriados_ny(2026):
+                dias.append(dia)
+            dia += timedelta(days=1)
+        for n, dia in enumerate(reversed(dias), start=1):
+            hora = 12 if dia == date(2026, 11, 27) else 15
+            ny = ZoneInfo("America/New_York")
+            self.score(datetime(dia.year, dia.month, dia.day, hora, 55, tzinfo=ny), n, n)
+        dados = self.montar(DIARIO, _brt(2026, 12, 10, 20))
+        self.assertEqual(dados["score"], 3)  # média de 1 a 5
+        self.assertEqual([p["variation_sum"] for p in dados["flow"]], list(range(40, 0, -1)))
+
+    def test_feriado_e_meio_pregao(self):
+        self.score(_brt(2026, 11, 25, 17, 55), 1)
+        self.score(_brt(2026, 11, 26, 14, 0), 20)  # Thanksgiving: sem pregão
+        self.score(_brt(2026, 11, 27, 14, 55), 3)  # fecha às 13h de NY
+        self.score(_brt(2026, 11, 27, 17, 55), 20)
+        dados = self.montar(DIARIO, _brt(2026, 11, 27, 20))
+        self.assertEqual(dados["score"], 2)
+        self.assertEqual(len(dados["flow"]), 2)
+
+    def test_ativo_acumula_os_pregoes_e_ignora_fallback(self):
+        self.variacao(_brt(2026, 12, 8, 17, 55), 0.10)
+        self.variacao(_brt(2026, 12, 9, 17, 55), 0.10)
+        self.variacao(_brt(2026, 12, 10, 14, 0), 0.10, status="fallback")
+        ewz = self.montar(DIARIO, _brt(2026, 12, 10, 20))["tickers"]["EWZ"]
+        self.assertAlmostEqual(ewz["variation_decimal"], 0.21)
+        self.assertEqual(ewz["sessions"], 2)
+
+    def test_60min_inclui_o_pregao_em_andamento(self):
+        self.variacao(_brt(2026, 12, 9, 17, 55), 0.10)
+        self.variacao(_brt(2026, 12, 10, 13, 55), 0.10)
+        self.variacao(_brt(2026, 12, 10, 14, 5), 0.50)
+        agora = _brt(2026, 12, 10, 14, 10)
+        ewz = self.montar(SESSENTA_MIN, agora)["tickers"]["EWZ"]
+        self.assertAlmostEqual(ewz["variation_decimal"], 0.21)
+        ewz = self.montar(DIARIO, agora)["tickers"]["EWZ"]
+        self.assertAlmostEqual(ewz["variation_decimal"], 0.10)
+
+
+class HorizonteViewTest(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = create_user(email="horizonte@test.com")
+        create_profile(self.user, plan=Plan.BASIC)
+        self.client.force_login(self.user)
+
+    def url(self, tempo):
+        return reverse("macro:horizonte", args=[tempo])
+
+    def test_so_ewz_e_dxy_saem_no_json(self):
+        for nome in ("EWZ", "US Dollar Index", "VALE ADR"):
+            MacroAsset.objects.create(
+                name=nome, url="https://example.com", value_base=0.5, source_key="investing"
+            )
+        for tempo in (SESSENTA_MIN, DIARIO):
+            response = self.client.get(self.url(tempo))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(set(response.json()["tickers"]), {"EWZ", "DXY"})
+            self.assertNotContains(response, "VALE")
+
+    def test_tempo_desconhecido(self):
+        self.assertEqual(self.client.get(self.url("semanal")).status_code, 404)
+
+    def test_segunda_consulta_vem_do_cache(self):
+        self.client.get(self.url(DIARIO))
+        with patch("macro.views.montar_horizonte") as montar:
+            self.assertEqual(self.client.get(self.url(DIARIO)).status_code, 200)
+        montar.assert_not_called()
+
+    def test_exige_login_e_plano(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url(DIARIO)).status_code, 401)
+        free = create_user(email="horizonte-free@test.com")
+        create_profile(free, plan=Plan.FREE)
+        self.client.force_login(free)
+        self.assertEqual(self.client.get(self.url(DIARIO)).status_code, 403)
+
+    def test_painel_mostra_os_tres_com_link_para_cada_um(self):
+        response = self.client.get(reverse("macro:painel"))
+        for tempo in ("5min", "60min", "diario"):
+            self.assertContains(response, f'data-tempo="{tempo}"', count=1)
+            self.assertContains(response, reverse("macro:painel_clean_tempo", args=[tempo]))
+
+    def test_separado_mostra_so_o_tempo_pedido(self):
+        casos = {
+            reverse("macro:painel_clean"): "5min",
+            reverse("macro:painel_clean_tempo", args=["5min"]): "5min",
+            reverse("macro:painel_clean_tempo", args=["60min"]): "60min",
+            reverse("macro:painel_clean_tempo", args=["diario"]): "diario",
+        }
+        for url, tempo in casos.items():
+            response = self.client.get(url)
+            self.assertContains(response, 'class="smc-bloco"', count=1)
+            self.assertContains(response, f'data-tempo="{tempo}"', count=1)
+
+    def test_separado_com_tempo_desconhecido(self):
+        url = reverse("macro:painel_clean_tempo", args=["semanal"])
+        self.assertEqual(self.client.get(url).status_code, 404)
