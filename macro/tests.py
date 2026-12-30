@@ -1241,3 +1241,114 @@ class HorizonteViewTest(TestCase):
     def test_separado_com_tempo_desconhecido(self):
         url = reverse("macro:painel_clean_tempo", args=["semanal"])
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class ReplayTest(TestCase):
+    """Quinta, 10/12/2026: NY abre às 11h30 e fecha às 18h de Brasília."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = create_user(email="replay@test.com")
+        create_profile(self.user, plan=Plan.PREMIUM)
+        self.client.force_login(self.user)
+        self.url = reverse("macro:replay_dados")
+
+    def medir(self, momento, pontuacao, soma=0.0, atraso=100):
+        s = MacroScore.objects.create(
+            measurement_time=momento, total_score=pontuacao, variation_sum=soma
+        )
+        MacroScore.objects.filter(pk=s.pk).update(created_at=momento + timedelta(seconds=atraso))
+
+    def pedir(self, em):
+        response = self.client.get(self.url, {"em": em})
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_medicao_so_aparece_depois_de_gravada(self):
+        self.medir(_brt(2026, 12, 10, 14, 0), 3, 0.3)
+        self.medir(_brt(2026, 12, 10, 14, 5), -7, -0.7)
+        antes = self.pedir("2026-12-10T14:06:39")
+        self.assertEqual(antes["termometros"]["5min"]["score"], 3)
+        self.assertEqual(len(antes["termometros"]["5min"]["flow"]), 1)
+        self.assertEqual(antes["proxima"], "2026-12-10T14:06:41")
+        self.assertNotIn("-7", str(antes))
+        depois = self.pedir("2026-12-10T14:06:41")
+        self.assertEqual(depois["termometros"]["5min"]["score"], -7)
+        self.assertEqual(depois["proxima"], "2026-12-10T14:10:00")
+
+    def test_60min_e_diario_nao_veem_o_futuro(self):
+        self.medir(_brt(2026, 12, 9, 17, 55), 9)
+        self.medir(_brt(2026, 12, 10, 13, 55), 4)
+        self.medir(_brt(2026, 12, 10, 14, 55), -5)
+        self.medir(_brt(2026, 12, 10, 17, 55), -15)
+        dados = self.pedir("2026-12-10T14:59:59")["termometros"]
+        self.assertEqual((dados["60min"]["score"], dados["diario"]["score"]), (4, 9))
+        dados = self.pedir("2026-12-10T15:00:00")["termometros"]
+        self.assertEqual((dados["60min"]["score"], dados["diario"]["score"]), (-5, 9))
+        dados = self.pedir("2026-12-10T18:15:00")["termometros"]
+        self.assertEqual((dados["60min"]["score"], dados["diario"]["score"]), (-15, -15))
+
+    def test_60min_descarta_a_medicao_que_demorou_a_ser_gravada(self):
+        self.medir(_brt(2026, 12, 10, 14, 50), 2)
+        self.medir(_brt(2026, 12, 10, 14, 55), 8, atraso=600)
+        self.assertEqual(self.pedir("2026-12-10T15:01:00")["termometros"]["60min"]["score"], 2)
+        self.assertEqual(self.pedir("2026-12-10T15:05:00")["termometros"]["60min"]["score"], 8)
+
+    def test_fluxo_tem_no_maximo_40_marcacoes(self):
+        for n in range(45):
+            self.medir(_brt(2026, 12, 10, 12) + timedelta(minutes=5 * n), n, n)
+        flow = self.pedir("2026-12-10T17:00:00")["termometros"]["5min"]["flow"]
+        self.assertEqual([p["variation_sum"] for p in flow], list(range(5, 45)))
+
+    def test_nenhum_ativo_sai_no_json(self):
+        MacroAsset.objects.create(
+            name="EWZ", url="https://example.com", value_base=0.5, source_key="investing"
+        )
+        self.medir(_brt(2026, 12, 10, 14), 1)
+        dados = self.pedir("2026-12-10T14:05:00")
+        self.assertEqual(set(dados), {"em", "proxima", "aviso", "termometros"})
+        for termometro in dados["termometros"].values():
+            self.assertEqual(set(termometro), {"score", "flow"})
+
+    def test_avisos(self):
+        self.assertIn("Ainda não havia", self.pedir("2026-12-10T14:00:00")["aviso"])
+        self.medir(_brt(2026, 11, 26, 14), 1)
+        self.medir(_brt(2026, 12, 10, 14), 1)
+        self.medir(_brt(2026, 12, 11, 18, 55), 1)
+        self.assertEqual(self.pedir("2026-12-10T14:05:00")["aviso"], "")
+        self.assertIn("10/12 às 14:00", self.pedir("2026-12-10T15:00:00")["aviso"])
+        self.assertIn("Feriado", self.pedir("2026-11-26T14:05:00")["aviso"])
+        self.assertIn("Fim de semana", self.pedir("2026-12-12T14:00:00")["aviso"])
+
+    def test_futuro_vira_agora_e_data_invalida_da_400(self):
+        self.assertLess(self.pedir("2090-01-01T00:00:00")["em"], "2090")
+        for em in (
+            "",
+            "ontem",
+            "2026-02-30T10:00:00",
+            "0001-01-01T00:00:00",
+            "9999-12-31T23:59:59",
+        ):
+            self.assertEqual(self.client.get(self.url, {"em": em}).status_code, 400, em)
+
+    def test_so_premium_acessa(self):
+        pagina = reverse("macro:replay")
+        self.assertContains(self.client.get(pagina), "data-inicio")
+        self.assertNotContains(self.client.get(pagina), 'ticker-box"')
+        self.assertNotContains(self.client.get(reverse("macro:painel")), 'botao-replay-selo"')
+
+        basic = create_user(email="replay-basic@test.com")
+        create_profile(basic, plan=Plan.BASIC)
+        self.client.force_login(basic)
+        self.assertEqual(self.client.get(self.url, {"em": "2026-12-10T14:00"}).status_code, 403)
+        self.assertRedirects(
+            self.client.get(pagina), reverse("payments:plans"), fetch_redirect_response=False
+        )
+        painel = self.client.get(reverse("macro:painel"))
+        self.assertContains(painel, pagina)
+        self.assertContains(painel, 'botao-replay-selo"')
+
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+        self.assertIn(reverse("accounts:login"), self.client.get(pagina).url)

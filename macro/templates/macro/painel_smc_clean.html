@@ -34,6 +34,7 @@
   </div>
 
   {% include "macro/_termometro_js.html" %}
+  {% include "macro/_termometro_ao_vivo_js.html" %}
   <script>
     const sessionCheckUrl = "/accounts/session-status/";
     const initialLoginTs = {{ request.user.last_login|date:"U"|default:"null" }};
